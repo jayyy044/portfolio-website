@@ -96,7 +96,7 @@ function lay(K, z, w) {
   const ph = Math.max(pmin, Math.min(PIC_MAX * bh, most - w * Math.max(0, most - room + gap), bw / PIC_ASPECT, edge - gap)), pw = ph * PIC_ASPECT // (as big as fits, its card under it)
   const mid = (bh - ph - gap - ch) / 2, left = x0 + (bw - Math.max(pw, colW)) / 2, top = y0 + Math.max(0, Math.min(edge - ph - gap, mid - w * Math.max(0, mid - (room - ph - gap))))
   const fit = room - pmin - gap
-  return { side, fs, colW, pic: { x: left, y: top, w: pw, h: ph }, card: { x: left, y: top + ph + gap }, fit, margin: Math.min(bw - cmin, fit), spare: room - rows - gap }
+  return { side, fs, colW, pic: { x: left, y: top, w: pw, h: ph }, card: { x: left, y: top + ph + gap }, fit, margin: Math.min(bw - cmin, fit), spare: room - rows - gap, roomBox: [x0, y0, x1, y1] } // (PREVIEW: roomBox, for sweep.js)
 }
 function create(K) {
   const L0 = lay(K, 0, 0), w = lerp(smooth(1 - L0.spare / (FIT_EASE * K.Hs)), 1, smooth(-L0.fit / (FIT_SHORT * K.Hs)))
@@ -104,7 +104,7 @@ function create(K) {
   if (hi) for (let n = 0; n < 30; n++) { const z = (lo + hi) / 2; if (lay(K, z, w).margin < 0) lo = z; else hi = z }
   const L = lay(K, hi, w)
   const cards = PROJECTS.map((p) => layCard(p, L.colW, Math.round(L.fs), K.text.tx))
-  return { K, side: L.side, cards, pic: L.pic, card: L.card }
+  return { K, side: L.side, cards, pic: L.pic, card: L.card, roomBox: L.roomBox, colW: L.colW, fs: L.fs } // (PREVIEW: roomBox (the room's x0, y0, x1, y1), colW, fs: for sweep.js)
 }
 
 // the hole, b (showcase.js beatAt) of the way: from where the experience section left it (h0) to its side
@@ -115,7 +115,7 @@ function hole(V, b, h0) {
 
 // the picture behind the hole h, k of the way out from behind it, g of its size there: its middle (from the hole's
 // centre), its half size and the bending (glyphs.js drawLens)
-function behind(V, h, k, g) {
+export function behind(V, h, k, g) { // (PREVIEW: exported for sweep.js)
   // (tE: its Einstein radius, but no further out than keeps its ring inside the screen, as on very wide, short screens, W/H past ~4)
   const { K } = V, tE = Math.min(K.ring * h.R, Math.max(1.1 * h.R, (Math.min(h.cx, K.W - h.cx, h.cy, K.H - h.cy) - EDGE * K.W) / 1.05)), P = V.pic, gr = ease(k, GROW), m = ease(k, MOVE) // (m: as far as the hole has moved, hole())
   // (a source edge β Einstein radii out shows (β + √(β² + 4)) / 2 out, so β ≤ r − 1/r keeps the ring within r of the hole)

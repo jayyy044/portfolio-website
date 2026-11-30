@@ -78,11 +78,14 @@
   pointer-events: auto;
 }
 
+/* (no focus ring: these are out of the tab order, so only a click focuses one, and Chrome rings it on coming back from
+   the tab it opened; keyboard focus goes to the list below, which keeps its ring) */
 .proj a {
   overflow: hidden;
   color: transparent;
   font-size: 1px;
   border-radius: 2px;
+  outline: none;
 }
 
 /* an underline in the links' colour (glyphs.js LINK_RGB) */

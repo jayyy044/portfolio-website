@@ -10,6 +10,12 @@ import { PROJECTS } from './projects'
 import { smooth, rest } from './blackhole'
 import { picture, ringOf, createLens, createText, fontOf } from './glyphs'
 import ring from './ring'
+import sweep from './sweep'
+// PREVIEW: on /sweep the sweep variant (sweep.js: its own timeline and room) stands in for ring.js. Once one is picked,
+// delete this, the import above and L (calling ring and beatAt again), ROOM's SWEEP, the beats' export below, sweep.js,
+// and ring.js's three PREVIEW bits (roomBox, colW and fs out of create(), behind() exported)
+const SWEEP = location.pathname.replace(/\/+$/, '') === '/sweep'
+const L = SWEEP ? sweep : { ...ring, beatAt }
 
 // ---------- the beats, in screens of scroll from where the experience section's room ends ----------
 const ARRIVE = 0.35 // the first picture comes in behind the hole over this: its ring forms, thin, then widens
@@ -23,7 +29,8 @@ const XFADE = 0.7, CARD_OUT = 0.06
 const RESOLVE_IN = 0.12, RESOLVE_OUT = 0.08 // resting, its glyphs resolve into the real picture over the first of these screens, and back over the last before it leaves
 const OUTRO = 0.4 // after the last, the ring narrows to nothing and fades, over this
 const END_HOLD = 0.3 // then the hole holds alone this long, and the page ends
-export const ROOM = ARRIVE + PROJECTS.length * PER + OUTRO + END_HOLD // screens of scroll this section adds
+export { ARRIVE, RING, UNBEND, REST, CARD_OUT, RESOLVE_IN, RESOLVE_OUT, OUTRO, END_HOLD } // (PREVIEW: for sweep.js)
+export const ROOM = SWEEP ? sweep.room() : ARRIVE + PROJECTS.length * PER + OUTRO + END_HOLD // (PREVIEW: SWEEP) screens of scroll this section adds
 // ---------- the layout ----------
 // screens narrower than TALL_FROM (width against height) ease from the wide layout toward the tall one, all the way by
 // TALL_AT: every [wide, tall] pair in ring.js blends by this (tw), no size snapping from one to the other
@@ -55,24 +62,24 @@ export function create(W, H, dpr, B, art, S, reduced) {
   dom()
   const tw = smoother((TALL_FROM - W / H) / (TALL_FROM - TALL_AT)), r = rest(W, H, S), Hs = Math.min(H, B.cy + ((H - r.cy) / r.R) * B.R)
   const K = { W, H, Hs, dpr, B, art, S, reduced, tw, fs: fontOf(W, H, tw), ring: ringOf(W, H, S), pics: PROJECTS.map((p) => picture(p.image)), lens: createLens(W, H, dpr, art), text: createText(W, H, dpr) }
-  return { K, V: ring.create(K) }
+  return { K, V: L.create(K) }
 }
 
 // The camera, v screens into the section: the experience section's at its end (cam: about.js cameraAt's, the hole at rest
 // at (cx, cy), R big, seen through it) with the hole moved where ring.js has it, from where that left it
 export function camera(P, v, cam, cx, cy, R) {
   if (!P || v <= 0) return cam
-  const h = ring.hole(P.V, beatAt(v), { x: cx * cam.kf + cam.fox, y: cy * cam.kf + cam.foy, R: R * cam.kf }), kf = h.R / R
+  const h = L.hole(P.V, L.beatAt(v), { x: cx * cam.kf + cam.fox, y: cy * cam.kf + cam.foy, R: R * cam.kf }), kf = h.R / R
   return { ...cam, kf, fox: h.x - cx * kf, foy: h.y - cy * kf }
 }
 
 // under the hole's letters (the pictures: its gas in front of them), v screens into the section; h: the hole as drawn
 export function drawUnder(ctx, P, h, v) {
-  if (P && v > 0) ring.under(ctx, P.V, h, beatAt(v))
+  if (P && v > 0) L.under(ctx, P.V, h, L.beatAt(v))
 }
 // over everything (the cards), and the links put where they show
 export function drawOver(ctx, P, h, v) {
-  place(P && v > 0 ? ring.over(ctx, P.V, h, beatAt(v)) : null)
+  place(P && v > 0 ? L.over(ctx, P.V, h, L.beatAt(v)) : null)
 }
 
 // ---------------- over the canvas ----------------
