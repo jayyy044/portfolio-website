@@ -16,7 +16,7 @@
 // text fades in, line by line, and back.
 import { smooth, POOLS } from './blackhole'
 import { hash, piecesOf, bigger } from './name'
-import { pathAt, setInfall, followAt, INFALL, BLUE, DUST, stroke, FRAME_PAD, tallOf } from './asteroid'
+import { pathAt, setInfall, followAt, holdAt, INFALL, BLUE, DUST, stroke, FRAME_PAD, tallOf } from './asteroid'
 
 // ---------- the copy: type your own here ----------
 export const ABOUT = {
@@ -47,6 +47,12 @@ const EDGE_SOFT = 0.5 // the rock keeps inside the frame (asteroid.js FRAME_PAD,
 const EDGE_EASE = 0.3 // screens of scroll after the release over which the camera following it comes to do that too
 const DRIFT_MAX = 0.3 // the most the hole drifts on against the rock after the release (the hold's parallax, carried on), in its radii, so
 // the rock goes round it the way its orbit was planned (it only reaches this on tall screens, where the hole is small)
+const KEEP_HOLD = 1 // after the release, if its way would take the rock out past the frame's edge while the camera following it is
+// still taking over (it would be stopped there, then lurch off it), the camera keeps it where the hold had it (drawn in as it zooms
+// out) and lets it go as it takes over: fully if it would go this many of its radii past the edge, less for less (0 = never)
+const HELD_STOP = 0.03 // screens of scroll the rock's last slow drift where it is held takes to die away after the release, as the camera
+// keeps it there (KEEP_HOLD); the hole and the sky drift on as they were. Longer carries it on further before the camera's zoom out draws
+// it back in toward the middle: it goes on, then back (wide screens; 0.03 keeps that under a pixel at 2560x1440)
 const FAR_IN = 0.5 // screens of scroll the hole and the sky take to come nearer and sink, from ZOOM_AT (slower than the push in)
 const FAR_ZOOM = 1.08 // how much bigger the hole and the sky get at the closest (far away: a little)
 const PARALLAX = 0.2 // how much of the camera's pan the hole and the sky follow: 0 = none, 1 = as much as the rock
@@ -107,8 +113,11 @@ const SMEAR = 0.006 // screens of scroll between a streaming glyph and the faint
 const GLOW = 0.25 // the bloom round the text (the name's, name.js GLOW)
 // ---------- tall screens (asteroid.js TALL: phones, upright tablets): the rock rests in the upper part of the screen, its
 // tail trailing up off the top; the text is a column below it, between it and the hole, typing in a wave spreading down
-// from the rock; at the release the rock dives down through it into its orbit ----------
+// from the rock; at the release the rock dives down through it into its orbit. The camera catches the rock as it smashes
+// the name and follows it down, easing it to rest where it is held, so on screen it never goes back up ----------
 const TALL_ROCK_X = 0.5, TALL_ROCK_Y = 0.28 // where the rock is held as it starts writing: its centre, in screen widths from the left and heights from the top
+const TALL_CATCH = 1.5 // but no higher than this many of its radii below where it is as its fire first touches the name (phones: it is past
+// TALL_ROCK_Y by then), so it slows to a stop over at least that
 const TALL_FALL = 0.04 // how far it keeps falling the way it was going while it writes, in screen heights per screen of scroll (then it comes to rest)
 const TALL_FONT_H = 54 // the text's size: a 54th of the screen's height (a phone's), no more than a 26th of its width, FONT_MIN to FONT_MAX
 const TALL_COLS = 36 // the longest a line gets, in characters (the column is centred on the screen)
@@ -159,26 +168,44 @@ function inside(v, L, r) {
 // hole sinking X.sink px. From the release, the camera that follows the rock in (asteroid.js followAt), which takes the
 // screen as it was then (X.rel) and moves it: on screen = centre + z * (that - aim), the hole grown about the rock by g;
 // the hold's own slow drift (X.drift) carries on, dying away as it takes over (the hole's, against the rock, to no more
-// than DRIFT_MAX); and it pans after the rock if it nears an edge (EDGE_SOFT)
+// than DRIFT_MAX; the rock's own, where the hold keeps it, sooner: HELD_STOP); the hold itself lets go of the rock as it
+// takes over (KEEP_HOLD); and it pans after the rock if it nears an edge (EDGE_SOFT)
 export function cameraAt(X, T, s) {
   const F = X.rel && s > CLEAR_AT && !X.reduced ? followAt(T, storyOf(s)) : null
   if (F) {
-    const R = X.rel, D = X.drift, x = s - CLEAR_AT, u = x * (1 - F.h), cap = DRIFT_MAX * T.P.R * R.kf * F.z * F.g
-    const dd = Math.hypot(D.fox - D.x + T.P.cx * D.kf, D.foy - D.y + T.P.cy * D.kf) * u, w = u / Math.pow(1 + (dd / Math.max(1e-6, cap)) ** 4, 0.25)
-    const mx = X.W / 2 - F.z * F.x, my = X.H / 2 - F.z * F.y, k = F.z * R.k, ox = F.z * R.ox + mx + D.x * u, oy = F.z * R.oy + my + D.y * u
-    const P = pathAt(T, storyOf(s), 0), r = T.ball * T.rr * k, e = smoother(x / EDGE_EASE), rx = P.x * k + ox, ry = P.y * k + oy
-    const dx = (inside(rx, X.W, r) - rx) * e, dy = (inside(ry, X.H, r) - ry) * e
+    const R = X.rel, D = X.drift, { x, u, w, mx, my, k, ox, oy, rx, ry } = follows(X, T, s, F), r = T.ball * T.rr * k, e = smoother(x / EDGE_EASE)
+    // held: where the hold had it, drawn in toward the middle as the camera zooms out, its own drift dying away (HELD_STOP)
+    const uh = HELD_STOP * (1 - Math.exp(-x / HELD_STOP)) * (1 - F.h), hold = (1 - F.h) * X.keep
+    const hx = X.W / 2 + F.z * (X.held[0] - X.W / 2) + D.x * uh, hy = X.H / 2 + F.z * (X.held[1] - X.H / 2) + D.y * uh, gx = D.x * (u - uh) * hold, gy = D.y * (u - uh) * hold // (gx, gy: the far things keep that drift)
+    const bx = rx + (hx - rx) * hold, by = ry + (hy - ry) * hold
+    // and the pan, from where the hold's own edge had it (so it doesn't push it in again), that let go of as it takes over
+    const dx = bx - rx + (inside(bx, X.W, r) - bx - (1 - F.h) * (inside(hx, X.W, r) - hx)) * e, dy = by - ry + (inside(by, X.H, r) - by - (1 - F.h) * (inside(hy, X.H, r) - hy)) * e
     return { k, ox: ox + dx, oy: oy + dy, a: 1, kf: F.z * F.g * R.kf + D.kf * w,
-      fox: F.z * (F.g * R.fox + (1 - F.g) * F.px) + mx + D.x * u + (D.fox - D.x) * w + dx, foy: F.z * (F.g * R.foy + (1 - F.g) * F.py) + my + D.y * u + (D.foy - D.y) * w + dy }
+      fox: F.z * (F.g * R.fox + (1 - F.g) * F.px) + mx + D.x * u + (D.fox - D.x) * w + dx + gx, foy: F.z * (F.g * R.foy + (1 - F.g) * F.py) + my + D.y * u + (D.foy - D.y) * w + dy + gy }
   }
-  const c = closeness(s)
-  if (c <= 0 && sunk(s) <= 0) return NO_CAM
+  const c = closeness(s), C = X.catch, held = C && s > C.s // (tall screens: caught as it smashed the name)
+  if (c <= 0 && sunk(s) <= 0 && !held) return NO_CAM
   if (X.reduced) return { ...NO_CAM, a: 1 - c, foy: X.sink * sunk(s) } // no zoom: the rock fades out, the hole only sinks out of the text's way
-  if (c <= 0) return { ...NO_CAM, foy: X.sink * sunk(s) }
+  if (c <= 0 && !held) return { ...NO_CAM, foy: X.sink * sunk(s) }
   const W0 = pathAt(T, storyOf(s), 0), [tx, ty] = trackAt(X, s) // the rock as the page has it; its track
-  const k = 1 + (X.k - 1) * c, cf = farness(s), kf = 1 + (FAR_ZOOM - 1) * cf, px = W0.x + (tx - W0.x) * c, py = W0.y + (ty - W0.y) * c // and on screen
+  let wx = W0.x, wy = W0.y // where the camera has it before it pushes in: there, or (caught) easing from its way in to rest where it is held
+  if (held) { // (critically damped, d px on from the catch: no overshoot, no kink)
+    const d = Math.max(0, (W0.x - C.x) * C.tx + (W0.y - C.y) * C.ty), e = Math.exp(-d / C.len)
+    wx = C.hx + (C.x - C.hx + (C.tx + (C.x - C.hx) / C.len) * d) * e
+    wy = C.hy + (C.y - C.hy + (C.ty + (C.y - C.hy) / C.len) * d) * e
+  }
+  const k = 1 + (X.k - 1) * c, cf = farness(s), kf = 1 + (FAR_ZOOM - 1) * cf, px = wx + (tx - wx) * c, py = wy + (ty - wy) * c // and on screen
   return { k, ox: px - k * W0.x, oy: py - k * W0.y, a: 1,
     kf, fox: (1 - kf) * W0.x + (px - W0.x) * PARALLAX * cf, foy: (1 - kf) * W0.y + (py - W0.y) * PARALLAX * cf + X.sink * sunk(s) }
+}
+// the camera following the rock in at scroll s after the release (F: followAt's), the hold's drift carried on, before it does
+// anything to keep the rock in frame: near k, ox, oy, the rock on screen there (rx, ry), and what the far things need (x, u, w, mx, my)
+function follows(X, T, s, F) {
+  const R = X.rel, D = X.drift, x = s - CLEAR_AT, u = x * (1 - F.h), cap = DRIFT_MAX * T.P.R * R.kf * F.z * F.g
+  const dd = Math.hypot(D.fox - D.x + T.P.cx * D.kf, D.foy - D.y + T.P.cy * D.kf) * u, w = u / Math.pow(1 + (dd / Math.max(1e-6, cap)) ** 4, 0.25)
+  const mx = X.W / 2 - F.z * F.x, my = X.H / 2 - F.z * F.y, k = F.z * R.k, ox = F.z * R.ox + mx + D.x * u, oy = F.z * R.oy + my + D.y * u
+  const P = pathAt(T, storyOf(s), 0)
+  return { x, u, w, mx, my, k, ox, oy, rx: P.x * k + ox, ry: P.y * k + oy }
 }
 // the hole h (blackhole.js hole()) seen through the camera
 export function farOf(h, cam) {
@@ -207,9 +234,15 @@ export function createAbout(W, H, dpr, N, T, reduced, copy = ABOUT) {
   const X = { W, H, dpr, reduced, cv, x, glow, gx, slots: [], sink: 0, slide: [0, 0], pieces: [], k: WRITE_ZOOM }
   const R = (X.rock = T.ball * T.rr * X.k), clear = FIRE_CLEAR * R // the rock close up, its radius; how far the text keeps from its centre
   // the rock as the writing starts (the camera has pushed in round it there) and the way it falls: its track's start and way.
-  // Tall screens: held up in the screen (TALL_ROCK_*), falling on slowly (TALL_FALL)
+  // Tall screens: held up in the screen (TALL_ROCK_*), falling on slowly (TALL_FALL), and held in the scene too (asteroid.js HOLD_SLIDE;
+  // not with reduced motion: there's no camera to hold it, so it keeps its path)
+  holdAt(T, tall && !reduced ? storyOf(WRITE_FROM) : null)
   const P0 = pathAt(T, storyOf(WRITE_FROM), 0), dl = Math.hypot(P0.tx, Math.max(0.3, P0.ty))
   X.start = tall ? [TALL_ROCK_X * W, TALL_ROCK_Y * H] : [P0.x, P0.y]
+  if (tall && !reduced) { // the camera catches it as it smashes the name and brings it to rest there, never back up (TALL_CATCH)
+    const Q = pathAt(T, T.impact.s, 0), hy = (X.start[1] = Math.max(X.start[1], Q.y + TALL_CATCH * T.ball * T.rr)), hx = X.start[0], e = Math.hypot(hx - Q.x, hy - Q.y)
+    X.catch = { s: T.impact.s, x: Q.x, y: Q.y, tx: Q.tx, ty: Q.ty, hx, hy, len: (0.75 * e) / Math.max(0.5, (Q.tx * (hx - Q.x) + Q.ty * (hy - Q.y)) / e) } // (len: no overshoot)
+  }
   X.dir = [P0.tx / dl, Math.max(0.3, P0.ty) / dl]
   X.r0 = 0
   X.v = TALL_FALL * H
@@ -338,6 +371,15 @@ export function createAbout(W, H, dpr, N, T, reduced, copy = ABOUT) {
     kf: (rel.kf - was.kf) / e, fox: (rel.fox - was.fox) / e, foy: (rel.foy - was.foy) / e }
   setInfall(T, CLEAR_AT, storyOf, reduced ? NO_CAM : rel, W, H, !reduced)
   if (reduced) return X
+  // how far past the frame's edge (toward the edges it is nearest) its way would take it while the camera following it takes over:
+  // how much of the hold the camera keeps (KEEP_HOLD)
+  X.held = [Wr.x * rel.k + rel.ox, Wr.y * rel.k + rel.oy]
+  let out = 0
+  for (let s = CLEAR_AT + 0.01, F; (F = followAt(T, storyOf(s))) && F.h < 1; s += 0.01) {
+    const { k, rx, ry } = follows(X, T, s, F), r = T.ball * T.rr * k, lx = FRAME_PAD * W + r, ly = FRAME_PAD * H + r
+    out = Math.max(out, X.held[0] < W / 2 ? lx - rx : rx - W + lx, X.held[1] < H / 2 ? ly - ry : ry - H + ly)
+  }
+  X.keep = KEEP_HOLD > 0 ? smoother(out / (KEEP_HOLD * T.ball * T.rr * rel.k)) : 0
 
   // a few of the name's pieces, spread through the text in the order it is written, each waiting for one letter
   const order = X.slots.slice().sort((a, b) => a.at - b.at), all = piecesOf(N, T.impact)

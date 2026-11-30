@@ -3,7 +3,7 @@
 // dust trail drawn here, in the hole's own glyphs. It smashes the name line, which shatters (name.js) letter by
 // letter as its fire reaches each one. Then the hole's gravity bends it round, and it writes the about-me (about.js).
 // Once that has gone it is released and goes round the hole on a tightening, tilted orbit (its near half above the hole,
-// in front of it; its far half behind it), the way it was already going, while a camera follows it in (followAt). As it
+// in front of it; its far half behind it), the way it was already going, while the camera zooms out and holds still (followAt). As it
 // nears, the tide grows: it stretches along its way and sheds itself into its stream, which runs on ahead of it along
 // its orbit (the inner part, spiralling in) and lags behind it (the outer part), until the hole is wrapped in a thin arc
 // of it; then it comes onto the ring over the top and goes on round it, sinking into the shadow, and the rest of the
@@ -41,6 +41,10 @@ const BEND_END = 0.35 // radians round the hole past where its line in comes clo
 const SLOW_FROM = 0.55, SLOW_TO = 0.2 // how far round the spiral it would start to slow, and to what share of its speed
 const DEPTH_SOFT = 0.3 // how gradually it goes behind the hole as it crosses the disk's plane: higher = a longer crossfade (0..2)
 const HIDDEN_RUSH = 2.5 // how much faster it goes round while it is behind the hole, so the scroll is spent on what shows
+const HOLD_SLIDE = 1 // tall screens (TALL), where the camera holds the rock up in the screen while it writes (about.js TALL_*): how much
+// further it goes along its way once held, easing to a stop, in its radii. Held there it never gets round the spiral (it would hook
+// round under the hole, out of sight, and be released going the wrong way round it): its tail stays the way it came in, and it
+// sets off from the hold that way. Wide screens: the camera's track follows its way, so it goes on round as it always has
 // ---------- the infall: once the about-me has gone it is released (about.js CLEAR_AT), goes round the hole and falls
 // in. In screens of scroll from the release ----------
 const IN_TIME = 2.8 // until its head is on the ring: it goes as fast as that takes, at one steady speed as the camera sees it
@@ -56,6 +60,8 @@ const RING_R = 1.03 // it comes onto the ring this far out, in shadow radii, alo
 const WRAP = 1.4 // then its head goes on round the ring this far, radians, sinking into the shadow
 const SINK_IN = 0.2 // how steeply it sinks in as it does, radians off the ring
 const FADE = 0.9 // over how much of that it fades out, against the whole of it
+const LAND = 0.5 // how gently its head comes to rest at the end of that: it starts to slow this share of the way round from the end
+// (as the camera sees it), evenly, and is at rest there by the room's end
 // ---------- the tide: it grows as the cube of how near it is, from nothing where it is released to all at the ring ----------
 const STRETCH = 1.2 // how much longer than round the rock is by the time it is on the ring, along its way (0 = never)
 const SHED = 0.7 // how much of its size has gone into its stream by then (0 = none)
@@ -66,11 +72,10 @@ const DRAIN = 0.6 // screens of scroll the rest of the stream takes to pour in a
 const DRAIN_TALL = 0.3 // the same on tall screens (TALL): it has further to go round there (DIVE_TALL), so the time this saves goes to that
 const COOL = 0.5 // how much of the way on round the ring what has gone in takes to cool from the fire's blue into the hole's colours
 // ---------- the camera that follows it in (about.js cameraAt asks followAt) ----------
-const FOLLOW = 0.35 // what it centres on: this far from the hole's centre toward the rock
 export const FRAME_PAD = 0.08 // room it keeps round the rock and the hole, as shares of the screen (the close up keeps the rock in it too, about.js)
-const AIM_SMOOTH = 1 // how much of a turn of its way it averages its aim and zoom over: steadier, with no lag
 const HANDOFF = 2 // screens of scroll it takes to take over from the close up, smoothly, from the release
-const ZOOM_FIRST = 0.6 // it zooms out in this share of that, making room round the rock before it moves its aim
+const ZOOM_FIRST = 1 // it zooms out in this share of that. 1: it zooms and aims together, and is still from then on; less zooms out
+// first, making room round the rock, but then it is still panning after (0.6 panned on up to 166 px, and hooked the rock on landscape phones)
 const ZOOM_MIN = 0.35, ZOOM_MAX = 2.5 // how far it zooms out and in, against the close up
 // ---------- the end ----------
 const STILL = 0.15 // then a still frame of the hole, and the page's scroll room ends
@@ -220,8 +225,10 @@ function paceOf(T, s) {
 // takes it as far as it should have gone on screen by then
 function arcOf(T, s) {
   const Q = T.Q
-  if (Q && s > Q.s0) return Q.a0 + along(Q, Q.lam, paceOf2(Q.v, sinceOf(Q, s)), Q.a)
-  const e = paceOf(T, s), P = T.P, E = P.e
+  if (Q && s > Q.s0) return Q.a0 + along(Q, Q.lam, land(Q, paceOf2(Q.v, sinceOf(Q, s))), Q.a)
+  let e = paceOf(T, s)
+  const P = T.P, E = P.e, h = T.hold, k = HOLD_SLIDE * T.ball * T.rr
+  if (h != null && e > h) e = h + k * (1 - Math.exp((h - e) / k)) // held (holdAt): easing to a stop k on
   if (e <= 0) return e
   if (e >= E[P.n - 1]) return P.a[P.n - 1]
   let i = 0, hi = P.n - 1
@@ -292,6 +299,8 @@ const wbOf = (d) => smooth(0.5 - d / DEPTH_SOFT)
 // how far along its infall it has gone on screen x screens of scroll after the release, going at v once it has got up to
 // speed from rest over EASE
 const paceOf2 = (v, x) => { const u = x / EASE; return v * (u < 1 ? EASE * u * u * u * (1 - u / 2) : x - EASE / 2) }
+// that pace l brought to rest on the end of its way (L, the last of Q.lam): from L - k it slows evenly, onto L at L + k (LAND)
+const land = (Q, l) => { const L = Q.lam[Q.n - 1], k = Q.knee; return k > 0 && l > L - k ? (l < L + k ? L - (L + k - l) ** 2 / (4 * k) : L) : l }
 // how many screens of scroll after the release it has gone l (paceOf2's at v = 1), the other way round
 function easeBack(l) {
   if (l >= EASE / 2) return EASE / 2 + l
@@ -363,8 +372,12 @@ export function setInfall(T, sr, story, cam, W, H, follow) {
     orbit(t, o)
     add(o[0] + bx * b, o[1] + by * b, S.d + (o[2] - S.d) * smooth(t / tb), wOf(o[3]))
   }
+  // (its first point there as far on as the orbit's last step, Psi / NA radians, then evenly further apart: the camera, averaged
+  // point by point, runs on evenly onto it. ponytail: rho kept within 0.25..1.75 so they stay in order; past that (TURNS over about
+  // 1.8, or a smaller WRAP) the spacing stops matching and a little of that kink comes back)
+  const rho = Math.min(1.75, Math.max(0.25, (Psi * NW) / (NA * WRAP)))
   for (let j = 1; j <= NW; j++) { // on round the ring, sinking in
-    const u = j / NW, ph = Math.PI / 2 + sense * WRAP * u, r = RING_R * Math.exp(-Math.tan(SINK_IN) * WRAP * u * u)
+    const u = (rho + (1 - rho) * (j / NW)) * (j / NW), ph = Math.PI / 2 + sense * WRAP * u, r = RING_R * Math.exp(-Math.tan(SINK_IN) * WRAP * u * u)
     add(hx + R * r * Math.cos(ph), hy - R * r * Math.sin(ph), 1, 1)
   }
   Q.turn = (TAU * RING_R * R) / kr // a turn round the ring, in the scene
@@ -373,18 +386,11 @@ export function setInfall(T, sr, story, cam, W, H, follow) {
   // That is its way round the hole grown all the way (pf); but the hole only grows (about the rock, where it is released)
   // as the camera takes over (followAt: g), so each point goes where it is against the hole as drawn when the rock gets
   // there (hs: when that is, screens of scroll after the release): its way out from the release, shrunk by g / grow.
-  // And the camera, at each point of the way: aiming between the rock and the hole, zoomed to keep both on screen, averaged
-  // over AIM_SMOOTH of a turn; taking over from the close up over HANDOFF; at the end settling on the hole
+  // And the camera: it takes over from the close up over HANDOFF (zooming out first), and from then on it holds still while
+  // the rock goes round and in, never following it: aimed at the middle of its whole way and the hole (the shadow, the arch
+  // over it and the disk round it), as near as keeps all of that in frame
   const C = { z: new Float64Array(n), x: new Float64Array(n), y: new Float64Array(n) }, G = new Float64Array(n)
-  const ax = W / 2 - W * FRAME_PAD, ay = H / 2 - H * FRAME_PAD, mr = 1.6 * rock, end = (j) => smooth((j - NA) / (0.5 * NW)) // past the ring it settles on the hole
-  const span = Math.max(1, Math.round((AIM_SMOOTH * NA * TAU) / Psi)), H0x = T.P.cx * cam.kf + cam.fox, H0y = T.P.cy * cam.kf + cam.foy
-  const box = (v) => { // averaged over a stretch of the way centred on each point (no lag; shorter at the ends, so they stay put)
-    const sum = new Float64Array(n + 1)
-    for (let j = 0; j < n; j++) sum[j + 1] = sum[j] + v[j]
-    const u = Float64Array.from(v)
-    for (let j = 0; j < n; j++) { const w = Math.min(span, j, n - 1 - j); u[j] = (sum[j + w + 1] - sum[j - w]) / (2 * w + 1) }
-    return u
-  }
+  const ax = W / 2 - W * FRAME_PAD, ay = H / 2 - H * FRAME_PAD, mr = 1.6 * rock, H0x = T.P.cx * cam.kf + cam.fox, H0y = T.P.cy * cam.kf + cam.foy
   const hxOf = (j) => px + G[j] * (H0x - px), hyOf = (j) => py + G[j] * (H0y - py) // the hole as drawn there
   const lay = (hs) => {
     for (let j = 0; j < n; j++) {
@@ -401,27 +407,24 @@ export function setInfall(T, sr, story, cam, W, H, follow) {
     Q.ty[0] = S.ty
     Q.ring = Q.a[NA] // where its head is on the ring
     Q.fade = Math.max(1, FADE * (Q.a[n - 1] - Q.ring))
+    const hx = hxOf(n - 1), hy = hyOf(n - 1), R = G[n - 1] * R0 // the hole as the camera has it once it has taken over
+    let x0 = hx - 2.15 * R, x1 = hx + 2.15 * R, y0 = hy - 1.95 * R, y1 = hy + 1.5 * R
     for (let j = 0; j < n; j++) {
-      C.x[j] = hxOf(j) + FOLLOW * (1 - end(j)) * (rf.x[j] - hxOf(j))
-      C.y[j] = hyOf(j) + FOLLOW * (1 - end(j)) * (rf.y[j] - hyOf(j))
+      x0 = Math.min(x0, rf.x[j] - mr)
+      x1 = Math.max(x1, rf.x[j] + mr)
+      y0 = Math.min(y0, rf.y[j] - mr)
+      y1 = Math.max(y1, rf.y[j] + mr)
     }
-    C.x = box(C.x)
-    C.y = box(C.y)
-    for (let j = 0; j < n; j++) { // as near as keeps the rock and the hole in frame round that aim
-      const tx = C.x[j], ty = C.y[j], e = end(j), m = mr * (1 - e), hx = hxOf(j), hy = hyOf(j), R = G[j] * R0
-      const sx = Math.max(Math.abs(rf.x[j] - tx) + m, Math.abs(hx - tx) + (1.25 + 0.9 * e) * R) // the shadow and the arch over it (more of the disk at the end)
-      const sy = Math.max(Math.abs(rf.y[j] - ty) + m, ty - hy + 1.95 * R, hy - ty + (1.2 + 0.3 * e) * R)
-      C.z[j] = Math.log(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, ax / sx, ay / sy)))
-    }
-    const zm = Float64Array.from(C.z) // no nearer than any point near it allows, then averaged
-    for (let j = 0; j < n; j++) for (let i = Math.max(0, j - span); i <= Math.min(n - 1, j + span); i++) zm[j] = Math.min(zm[j], C.z[i])
-    C.z = box(zm)
-    for (let j = 0; j < n; j++) C.z[j] = Math.exp(C.z[j])
+    C.x.fill((x0 + x1) / 2)
+    C.y.fill((y0 + y1) / 2)
+    C.z.fill(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, (2 * ax) / (x1 - x0), (2 * ay) / (y1 - y0))))
   }
   // its pace: even, as the camera sees it, with a little time added where its way bends hardest (EVEN_TURN, as much as its
   // average bend would take). When the camera takes over from the close up depends on the pace, and the pace on what the
-  // camera does (and so, as the hole grows, on where its way goes), so a few tries, each halfway to the last
-  const lam = new Float64Array(n), hs = new Float64Array(n).fill(9), bend = new Float64Array(n) // hs: when it gets to each point (first: long after the handoff)
+  // camera does (and so, as the hole grows, on where its way goes), so a few tries, each halfway to the last. They start from
+  // 'there at once' (hs = 0), which is near the answer at the start of its way: from 'long after the handoff' its first step,
+  // with the camera's whole handoff counted in it, was still far too long when the tries ran out (it sat still, then lurched)
+  const lam = new Float64Array(n), hs = new Float64Array(n), bend = new Float64Array(n) // hs: when it gets to each point
   for (let pass = 0; pass < 10; pass++) {
     if (!pass || grow > 1) lay(hs)
     let qx = 0, qy = 0, turned = 0
@@ -446,6 +449,7 @@ export function setInfall(T, sr, story, cam, W, H, follow) {
   Q.W = W
   Q.H = H
   Q.v = along(Q, Q.a, Q.ring, lam) / (Q.in - EASE / 2)
+  Q.knee = Math.max(0, Math.min(LAND * (lam[n - 1] - lam[NA]), paceOf2(Q.v, INFALL) - lam[n - 1])) // (land: no further than has it at rest by the end)
   T.Q = Q
   T.end = s0 + xs[256]
 }
@@ -475,6 +479,8 @@ function keep(T, a, x, y) {
 // how far what is a px along its path has cooled into the hole's own colours, 0..1, once it has gone on round the ring
 const warmOf = (T, a) => (T.Q ? smooth((a - T.Q.a0 - T.Q.ring) / (COOL * T.Q.fade)) : 0)
 
+// the camera holds it from the story's scroll s (about.js, tall screens): from there it eases to a stop HOLD_SLIDE on. null: never
+export const holdAt = (T, s) => (T.hold = s == null ? null : paceOf(T, s))
 // the point back px behind it along its path at scroll s (the way its tail goes): { x, y, tx, ty (the way it goes) }, css px
 export const pathAt = (T, s, back = 0) => pointAt(T, arcOf(T, s) - back, {})
 // where it is at scroll s: [x, y] of its centre in css px

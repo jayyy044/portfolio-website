@@ -17,6 +17,8 @@ const MOVE_ROOM = 1 // screens of scroll, after the intro, that take the hole do
 const ROOM = Math.max(MOVE_ROOM, REVEAL_END, ROOM_END + EXP.ROOM) // the page's scroll room, in screens: the hole settles, the name comes out of it (name.js), the asteroid smashes it and, falling on, writes the about-me (about.js), then the asteroid falls into the hole (asteroid.js)
 const SCROLL_EASE = 8 // how quickly the hole catches up with the scroll, per second: higher follows tighter, lower glides more
 const STORY_SPEED = 1.2 // the fastest the asteroid's story plays (from its entrance to the end), in screens of scroll a second: scroll faster and it plays at this pace, catching up after, so the camera never whips; lower = calmer, Infinity = follows the scroll however fast
+const STORY_LAG = 2.15 // the furthest the story may trail the scroll, in screens: falling behind, it is let go faster than STORY_SPEED, smoothly, the further behind it is, never this far, so it never plays on for seconds after you stop or turn back; Infinity = no limit
+const STORY_EASE_IN = 0.3 // coming down, the story slows to STORY_SPEED over this many screens before the asteroid's entrance (nothing moves there yet), so it starts with no jolt (0 = none)
 const HINT_AFTER = 1 // the "scroll" hint at the bottom comes in this long after the intro ends, in clock seconds (SPEED)
 const HINT_FADE = 1.5 // and fades in over this long
 const HINT_GONE = 0.12 // screens of scroll that fade it out (it comes back at the top)
@@ -53,8 +55,8 @@ export default function Skybackground() {
     history.scrollRestoration = locked ? 'manual' : 'auto'
     if (locked) window.scrollTo(0, 0)
     let W = 0, H = 0, dpr = 1, S, nebula, stars, art, line, ast, ab, ex, cam, raf, dprQuery, buildTimer
-    let last = 0, acc = 0, lastScroll = 0, flatReady = false, hintO = '0'
-    let B, sS = 0 // the hole's resting place (rest()); the scroll it follows, eased, in screens
+    let last = 0, acc = 0, lastScroll = 0, flatReady = false, hintO = '0', kept = null // kept: where in the story the last resize left the scroll ({ s, y })
+    let B, sS = 0, lastTarget = null // the hole's resting place (rest()); the scroll it follows, eased, in screens; the scroll it followed last frame
 
     // the hole at clock ti, as far toward its resting place as the eased scroll has taken it, seen through the camera
     const holeAt = (ti) => farOf(hole(ti, W, H, S, smooth(sS / MOVE_ROOM), B), cam)
@@ -171,9 +173,16 @@ export default function Skybackground() {
       const prev = sS, was = Math.min(prev, MOVE_ROOM), wasCam = cam
       if (sS !== target) {
         const next = Math.abs(target - sS) < 2e-4 ? target : sS + (target - sS) * (1 - Math.exp(-dt * SCROLL_EASE))
-        // the asteroid's story no faster than STORY_SPEED: coming down to it, stop at its start; in it, at most that far a frame
-        sS = sS < ENTER ? Math.min(next, ENTER) : Math.min(Math.max(next, sS - STORY_SPEED * dt), sS + STORY_SPEED * dt)
+        // the asteroid's story no faster than STORY_SPEED, but faster the further behind the scroll it is, so it never gets
+        // STORY_LAG behind (smoothly: no jolt as it catches on). Coming down to it, as fast as the scroll, slowing to that pace
+        // over STORY_EASE_IN before its entrance (no one-frame drop as it starts); going back up, held to it all the way to the
+        // top (else it lunges once it is out of the story). How far behind: before this frame's own scroll (last frame's),
+        // else a long frame, scrolling further, loosens the pace for that frame alone: a lurch, then a lag
+        const most = (STORY_SPEED * dt) / Math.max(1e-3, 1 - Math.abs((lastTarget ?? target) - sS) / STORY_LAG), into = smooth(1 - (ENTER - sS) / Math.max(1e-6, STORY_EASE_IN))
+        sS = next > sS ? Math.min(next, sS + most / Math.max(1e-3, into)) : Math.max(next, sS - most)
+        sS = Math.min(Math.max(sS, target - STORY_LAG), target + STORY_LAG) // (a jump in the scroll: dragging the scroll bar, End)
       }
+      lastTarget = target
       if (sS !== prev) cam = camAt(sS)
       // the scroll hint: in once the intro is over, out as soon as the scroll moves
       const o = (smooth((t - INTRO_END - HINT_AFTER) / HINT_FADE) * (1 - smooth(sS / HINT_GONE))).toFixed(3)
@@ -225,9 +234,12 @@ export default function Skybackground() {
     // resize, then draw at once: setting the canvas size clears it, and this can run
     // just before the browser paints, so it must never be left blank
     function rebuild(w, h, pw, ph) {
-      const s = window.scrollY / H // where the story is: the same px at the new height would be somewhere else in it
+      // where the story is (the same px at the new height would be somewhere else in it): as the last resize left it, if the
+      // scroll is still where that put it, else a run of resizes drifts it a rounded px at a time
+      const s = kept && window.scrollY === kept.y ? kept.s : window.scrollY / H
       resize(w, h, pw, ph)
       if (t >= INTRO_END) window.scrollTo(0, Math.round(s * H))
+      kept = { s, y: window.scrollY }
       lastScroll = window.scrollY
       const now = holeAt(t)
       draw(reveal(t, W, H, S), lastScroll, now)

@@ -25,6 +25,7 @@ import { SKY_VIEW } from './lensing'
 import { drawRocks, surfaceOf, SURFACE_SLACK } from './comet'
 import { valueNoise } from './nebula'
 import { ROLES } from './roles'
+import * as PROJ from './showcase' // the projects section, after this one's way out: its room, its camera and its drawing take over past this section's end
 
 // ---------- the beats, in screens of scroll after the story's end (about.js ROOM_END) ----------
 const PULL = 0.9 // the camera pulls back from where the story left the hole, and the ripple shows the sheet, over this
@@ -92,11 +93,12 @@ const ROCK_TAIL = 0.06, SPAG = 0.3, FLARE_E = 0.05, FLARE_N = 26, FLARE_REACH = 
 const ROCK_GO = [0.6, 0.92], ROCK_NEAR = 1.4, ROCK_NEAR_W = 0.9, ROCK_BEHIND = 1
 // the last ring goes into the throat by GONE_AT of the way out (reduced motion: all of it has faded where it is by then)
 const GONE_AT = 0.76
-export const ROOM = PULL + OVER_HOLD + ROLES.length * GLIDE + (ROLES.length - 1) * DWELL + END_HOLD + EXIT_ROOM + EXIT_HOLD // screens of scroll this section adds
+const OWN = PULL + OVER_HOLD + ROLES.length * GLIDE + (ROLES.length - 1) * DWELL + END_HOLD + EXIT_ROOM + EXIT_HOLD // screens of scroll this section adds
+export const ROOM = OWN + PROJ.ROOM // and with the projects after it (showcase.js)
 // ---------- the camera (a real perspective one: the hole and the sky are placed where it sees them) ----------
 const PITCH = 0.45 // how far it looks down onto the sheet, radians (0 = straight across it); at each role it tips as far as puts the hole at HOLE_READ_Y, within PITCH_MIN..PITCH_MAX
 const PITCH_MIN = 0.3, PITCH_MAX = 0.75
-const PITCH_LOW = 0.22 // and as little as this, to put the hole just where it goes (as where it goes lower to give a role's text room: HOLE_DIP)
+const PITCH_LOW = 0.1 // and as little as this, to put the hole just where it goes (as where it goes lower to give a role's text room: HOLE_DIP)
 // screens narrower than TALL_FROM (width against height) ease from the wide layout toward the tall one (phones, upright
 // tablets), all the way by TALL_AT: every *_TALL value below blends in, and the camera swings round with it, the timeline
 // running off to the right of the hole (wide), then toward us, then off to its left (tall). No size snaps from one to the other
@@ -105,12 +107,17 @@ const TALL_FROM = 1.2, TALL_AT = 0.65
 // drawn smaller: this much of its least size, easing back toward either end
 const MID_HOLE = 0.65
 // where the text would meet the hole's light the hole goes lower, at most this far (screen heights): it does that first, over
-// this much of the blend from wide (DIP_FIRST), before anything else moves
+// this much of the blend from wide (DIP_FIRST), before anything else moves; on screens too small for the text (CRAMP_AT) it
+// goes that far whatever the text
 const HOLE_DIP = 0.16, DIP_FIRST = 0.15
+// screens too small for the text (its letters held at FONT_MIN, bigger than the screen alone would make them: fs) ease
+// toward a tighter layout, all the way where they are CRAMP_AT times that size: every *_CRAMP value below blends in
+const CRAMP_AT = 1.25
 const FOCAL = 1.3 // its lens: the focal length, in half the screen's diagonals (higher = narrower, flatter)
 const OVER_X = 0.5, OVER_Y = 0.42 // the hole in the overview, in screen widths and heights from the top left
 const OVER_R = 0.075, OVER_R_TALL = 0.1 // and its shadow's radius then, in sky units (wide screens, tall ones)
 const READ_X = 0.58, READ_X_TALL = 0.18 // where each role's mass sits while its role reads, screen widths
+const READ_X_CRAMP = 0.45 // (wide screens too small for the text: as far left as this, so its text has more room across, and its points run on across it; but never nearer the hole than keeps the text clear of its disk)
 const READ_Y = 0.75, READ_Y_TALL = 0.8 // and screen heights
 const READ_R = 0.11, READ_R_TALL = 0.16 // the size of a shadow radius there, in sky units (how near the camera comes)
 const CARD_LIFT = 1.6 // its role's text sits this far above its mass (the bottom of the text to the top of the mass), in lines
@@ -121,6 +128,7 @@ const HOLE_READ_Y = 0.35, HOLE_READ_Y_TALL = 0.6 // and tips until it is this fa
 // tall ones: past this it stops shrinking (easing into it over HOLE_EASE either side), so its letters stay crisp; the
 // sheet goes on shrinking round it. 1 = the hole never gets smaller than at rest; 0 = it shrinks as far as the camera goes
 const HOLE_MIN = 0.45, HOLE_MIN_TALL = 0.65, HOLE_EASE = 0.12
+const HOLE_MIN_CRAMP = 0.8 // (screens too small for the text: this much of that again, so its light leaves the text more room)
 // ---------- the sheet ----------
 const LATTICE = 0.6 // the lattice's spacing, in the hole's shadow radii
 // the hole's well, a smooth funnel: how deep its bottom is below the flat sheet, and how far out the sheet bends (it has
@@ -179,7 +187,7 @@ const TITLE = 1.2 // the title's size, against the rest
 const MAX_COLS = 34 // the longest a line gets, in characters
 const TEXT_GAP = 1.5 // from the stem to the text's left edge, in letter cells
 const TEXT_RIGHT = 0.05 // the right margin, in screen widths
-const LINE_GAP = 1.5 // line height, in font sizes
+const LINE_GAP = 1.5, LINE_GAP_CRAMP = 1.25 // line height, in font sizes (screens too small for the text: LINE_GAP_CRAMP)
 const DESC_GAP = 0.45 // extra room above the one-line description, in lines
 const POINT = '- ', POINT_GAP = 0.25, POINT_SIZE = 0.6, POINT_COLS = 64, POINT_MIN = 9, POINT_SMALL = 55 // a role with several points (line: [...]): each starts with this, its wrapped lines indented under it, this much extra room (in lines) between them, its size against the text's; and where the text is held narrower than the room it has (MAX_COLS), off wide screens (TALL_FROM), its lines may run on across that room, up to this many of its characters; and on small screens no bigger than the square root of the screen's area over POINT_SMALL, down to POINT_MIN px
 const LABEL = 0.55, LABEL_MIN = 11, LABEL_COLS = 26 // a past role's label (LABEL_ROWS, beside its mass): its size against the text's, px at least, and its widest line in characters
@@ -235,10 +243,12 @@ const level = (k) => (k === 0 ? 30 : 31 - Math.clz32(k & -k)) // how many times 
 // S: the sky's unit; reduced: prefers reduced motion
 export function create(W, H, dpr, B, art, S, reduced) {
   const t0 = smoother((TALL_FROM - W / H) / (TALL_FROM - TALL_AT)), dip = smoother(t0 / DIP_FIRST), tw = smoother((t0 - DIP_FIRST) / (1 - DIP_FIRST)), tall = tw > 0.5, { CW, CH } = art, snap = (v) => Math.round(v * dpr) / dpr
+  // the text's size as the screen alone would have it (fs, below), and how far it is held bigger than that (CRAMP_AT)
+  const fw = Math.min(W / 55, H / 34), ft = Math.min(W / 26, H / 56), cramp = smoother((FONT_MIN / Math.max(fw * (1 - tw) + ft * tw, ft) - 1) / (CRAMP_AT - 1))
   const [cv, x] = canvas(Math.round(W * dpr), Math.round(H * dpr))
   const X = { W, H, dpr, B, S, A: art, reduced, tall, tw, Y0: -Math.PI * tw, F: { s: NaN }, o: {} }
   const midway = 4 * tw * (1 - tw) // 1 half way between, 0 at either end
-  X.kMin = X.kMin0 = lerp(HOLE_MIN, HOLE_MIN_TALL, tw) * (1 - (1 - MID_HOLE) * midway) // camera() lowers it if the story leaves the hole smaller than this
+  X.kMin = X.kMin0 = lerp(HOLE_MIN, HOLE_MIN_TALL, tw) * (1 - (1 - MID_HOLE) * midway) * lerp(1, HOLE_MIN_CRAMP, cramp) // camera() lowers it if the story leaves the hole smaller than this
   X.T = { A: art, buckets: new Map(), cv, x, glows: glowsOf(W, H), dpr, W, H, knock: null } // the glyph layers (asteroid.js put, render)
   X.f = (FOCAL * Math.hypot(W, H)) / 2
   X.rmin = lerp(ROCK_MIN, ROCK_MIN_TALL, tw) * CW
@@ -261,7 +271,8 @@ export function create(W, H, dpr, B, art, S, reduced) {
   // the camera's poses: what it looks at (tx, ty, tz), which way it faces (yaw: 0 = straight across the sheet, the
   // timeline running off to the right; negative = turned back toward the hole), where what it looks at is on screen (px,
   // py, screen fractions), and how far away it is (as a log, so zooming eases evenly). It holds at each, gliding between
-  const readR = lerp(READ_R, READ_R_TALL, tw) * S, overR = lerp(OVER_R, OVER_R_TALL, tw) * S, rx = lerp(READ_X, READ_X_TALL, tw), ry = lerp(READ_Y, READ_Y_TALL, tw), Y0 = X.Y0
+  const readR = lerp(READ_R, READ_R_TALL, tw) * S, overR = lerp(OVER_R, OVER_R_TALL, tw) * S, ry = lerp(READ_Y, READ_Y_TALL, tw), Y0 = X.Y0
+  let rx = lerp(READ_X, READ_X_TALL, tw)
   X.keys = []
   const key = (u, tx, ty, tz, yaw, px, py, R, pitch = PITCH) => X.keys.push({ u, tx, ty, tz, yaw, pitch, px, py, ld: Math.log(X.f / R) })
   key(0, 0, HOLE_Y, 0, Y0, 0.5, B.cy / H, B.R) // the hole where the story left it (camera() puts in where that really is)
@@ -302,6 +313,11 @@ export function create(W, H, dpr, B, art, S, reduced) {
     if (m.err > was.e) Object.assign(m, { yaw: was.yaw, pitch: was.pitch, err: was.e }) // (never worse than it started)
   }
   X.mass.forEach((m, i) => aim(m, i, hy0, true))
+  // wide screens too small for the text: each role's mass further left (READ_X_CRAMP), but its text's left edge still a
+  // letter clear of the hole's disk (as big as it is drawn there), then the camera turned and tipped for that
+  const clear = Math.max(...X.mass.map((m, i) => { const C = camOf(X, m.x, X.rest[i], m.z, m.yaw, m.pitch, rx * W, ry * H, d), hp = proj(C, 0, HOLE_Y, 0, {}); return hp.x + (5.1 + 1.2 * HOLE_CLEAR) * B.R * holeK(X, C.f / hp.z / B.R) + FONT_MIN - TEXT_GAP * CW }))
+  const rxc = lerp(lerp(READ_X, Math.min(READ_X, Math.max(READ_X_CRAMP, clear / W)), cramp), READ_X_TALL, tw)
+  if (rxc !== rx) { rx = rxc; X.mass.forEach((m, i) => aim(m, i, hy0, true)) }
   // how high the hole's light reaches (px down the screen) under block b's text (its stem at the reading place), seen from
   // role i's camera, the hole as big as it is drawn there; and the same were its disk's streak to run on past its tips
   const light = (i, b) => {
@@ -314,8 +330,8 @@ export function create(W, H, dpr, B, art, S, reduced) {
   // the text: each role a block hanging to the right of the top of its stem, its date first (fonts: the text, its title,
   // a label)
   // (wide screens' size easing into tall ones', never below that: so it only ever shrinks as the screen narrows)
-  const fw = Math.min(W / 55, H / 34), ft = Math.min(W / 26, H / 56), fs = Math.round(Math.max(FONT_MIN, Math.min(FONT_MAX * bigger(W, H), Math.max(fw * (1 - tw) + ft * tw, ft))))
-  const lh = fs * LINE_GAP
+  const fs = Math.round(Math.max(FONT_MIN, Math.min(FONT_MAX * bigger(W, H), Math.max(fw * (1 - tw) + ft * tw, ft))))
+  const lg = lerp(LINE_GAP, LINE_GAP_CRAMP, cramp), lh = fs * lg
   // a role's points: POINT_SIZE of the text, but at least LABEL_MIN, or on small screens a POINT_SMALL-th of their size (to
   // POINT_MIN): so the longest roles still fit over the hole there, and their size never flickers as the screen changes
   const pt = Math.max(Math.round(fs * POINT_SIZE), POINT_MIN, Math.min(LABEL_MIN, Math.round(Math.sqrt(W * H) / POINT_SMALL)))
@@ -325,7 +341,7 @@ export function create(W, H, dpr, B, art, S, reduced) {
   X.fs = fs
   const cw = X.fonts.map((f) => { tx.font = f; return tx.measureText('M').width }), gap = TEXT_GAP * CW
   const room = Math.floor((W - Math.max(TEXT_RIGHT * W, EDGE_FADE * H) - rx * W - gap) / cw[0]) // (clear of the screen edge's fade)
-  const wide = dip * Math.min(room * cw[0], POINT_COLS * cw[3]) // as wide as a role's points may run (POINT_COLS; wide screens keep to MAX_COLS, easing over DIP_FIRST)
+  const wide = Math.max(dip, cramp) * Math.min(room * cw[0], POINT_COLS * cw[3]) // as wide as a role's points may run (POINT_COLS; wide screens keep to MAX_COLS, easing over DIP_FIRST, but for those too small for the text)
   const wrap = (str, cols) => {
     const out = [], words = String(str || '').split(/\s+/).filter(Boolean)
     let i = 0
@@ -343,7 +359,7 @@ export function create(W, H, dpr, B, art, S, reduced) {
     let y = 0
     for (let [fi, rgb, str, extra, lead = ''] of parts) for (const [n, l] of wrap(str, Math.max(8, Math.floor(Math.max(cols * cw[0], fi === 3 ? wide : 0) / cw[fi])) - lead.length).entries()) {
       const prev = rows.at(-1)
-      if (prev) y += ((px[prev.fi] + px[fi]) / 2) * LINE_GAP + (extra || 0) * lh
+      if (prev) y += ((px[prev.fi] + px[fi]) / 2) * lg + (extra || 0) * lh
       rows.push({ fi, rgb, str: (n ? ' '.repeat(lead.length) : lead) + l, dy: y })
       extra = 0
     }
@@ -368,6 +384,7 @@ export function create(W, H, dpr, B, art, S, reduced) {
   // narrows), has the hole lower on the screen instead, as far as gives its text room above it, up to HOLE_DIP screen heights
   // (easing in over DIP_FIRST)
   X.mass.forEach((m, i) => {
+    if (cramp * dip > 0) aim(m, i, hy0 + cramp * dip * HOLE_DIP * H) // (screens too small for the text: that far whatever its text, so the hole doesn't jump as the text rewraps)
     for (let n = 0; n < 3; n++) {
       const b = X.blocks[i], need = dip * (TOP_MIN * H - (light(i, b)[1] - b.y1))
       if (need < 0.5) break
@@ -392,8 +409,8 @@ export function create(W, H, dpr, B, art, S, reduced) {
   // of the hole's light (as big as it is drawn there: a long role, tall screens), seen from the camera's place at that role
   X.stemH = X.blocks.map((b, i) => {
     // (between wide screens and tall ones it rises toward the top first, as the hole goes lower: so its disk coming under
-    // it, as the screen narrows, has no more to move it)
-    const m = X.mass[i], y = Math.max(TOP_MIN * H, Math.min(lerp(ry * H - rTop - CARD_LIFT * lh, TOP_MIN * H + b.y1, dip * (1 - tw)), light(i, b)[0]) - b.y1)
+    // it, as the screen narrows, has no more to move it; and on screens too small for the text, so it doesn't jump as it rewraps)
+    const m = X.mass[i], y = Math.max(TOP_MIN * H, Math.min(lerp(ry * H - rTop - CARD_LIFT * lh, TOP_MIN * H + b.y1, Math.max(dip * (1 - tw), cramp)), light(i, b)[0]) - b.y1)
     // a long role's text that can't go that high comes down nearer its rock: then its rock is drawn no bigger than keeps
     // all of it (however it turns) clear of the text (rcap, px)
     m.rcap = (ry * H - y - b.y1) / (SIT + m.K.ext + 0.5 * ROCK_CLEAR)
@@ -401,6 +418,7 @@ export function create(W, H, dpr, B, art, S, reduced) {
   })
   X.held = X.mass.map((m, i) => { const p = proj(camOf(X, m.x, X.rest[i], m.z, m.yaw, m.pitch, rx * W, ry * H, d), m.x, X.rest[i] + X.stemH[i], m.z, {}); return { x: p.x, y: p.y } })
   X.snap = snap
+  X.proj = PROJ.create(W, H, dpr, B, art, S, reduced)
   return X
 }
 
@@ -418,7 +436,15 @@ function poseAt(X, u) {
   let i = 1
   while (i < K.length - 1 && u > K[i].u) i++
   const a = K[i - 1], b = K[i], e = smoother((u - a.u) / (b.u - a.u)), m = (k) => lerp(a[k], b[k], e)
-  return camOf(X, m('tx'), m('ty'), m('tz'), m('yaw'), m('pitch'), m('px') * X.W, m('py') * X.H, Math.exp(m('ld')))
+  const C = camOf(X, m('tx'), m('ty'), m('tz'), m('yaw'), m('pitch'), m('px') * X.W, m('py') * X.H, Math.exp(m('ld')))
+  // gliding from one role to the next, the view shifts so the hole goes straight from where it sat at the one to where it
+  // sits at the next (the poses blended alone would swing it out past there and back)
+  if (i > 3 && e > 0 && e < 1) {
+    const at = (k) => proj(camOf(X, k.tx, k.ty, k.tz, k.yaw, k.pitch, k.px * X.W, k.py * X.H, Math.exp(k.ld)), 0, HOLE_Y, 0, {}), A = at(a), B = at(b), o = proj(C, 0, HOLE_Y, 0, {})
+    C.px += lerp(A.x, B.x, e) - o.x
+    C.py += lerp(A.y, B.y, e) - o.y
+  }
+  return C
 }
 // The way out, worked out once: the camera put as the hole sees it (its turn and tip, how far the hole is, where it is on
 // screen, the screen's centre of view, how far the fog reaches) at the last role (a), at each stop of its way (WAY) and at
@@ -488,7 +514,7 @@ export function camera(X, s, cam) {
   SKY_VIEW.yaw = C.yaw - X.Y0 // (the sky as the story left it at the start, whichever way the camera came round)
   SKY_VIEW.pitch = C.pitch - PITCH
   HOLE_VIEW.inc = HOLE_TILT * smoother((s - ROOM_END - X.ex0) / (HOLE_TILT_BY * EXIT_ROOM)) // (the hole tips toward us on the way out: blackhole.js hole())
-  return { ...cam, kf, fox: o.x - (X.W / 2) * kf, foy: o.y - X.B.cy * kf }
+  return PROJ.camera(X.proj, s - ROOM_END - OWN, { ...cam, kf, fox: o.x - (X.W / 2) * kf, foy: o.y - X.B.cy * kf }, X.W / 2, X.B.cy, X.B.R) // (past this section's end, the projects move the hole)
 }
 
 // it redraws with the scroll and the camera, and on the page's own FPS tick
@@ -1213,6 +1239,7 @@ function prep(X, h, s) {
 
 // Under the gas: the sheet, the rocks' fire and dust, with what the hole hides cut out (asteroid.js render), and their glow
 export function drawUnder(ctx, X, h, s) {
+  if (X && s - ROOM_END > OWN) return PROJ.drawUnder(ctx, X.proj, h, s - ROOM_END - OWN) // (past this section's end: the projects)
   if (!X || s <= ROOM_END) return
   const F = prep(X, h, s), T = X.T
   ctx.setTransform(X.dpr, 0, 0, X.dpr, 0, 0)
@@ -1312,7 +1339,8 @@ function rockPut(X, F, ch, x, y, heat, lum, warm, z) {
 // Over everything: the rocks (all nearer than the hole, so in front of it: the camera always looks back toward it along
 // their line), what of the sheet is nearer than them (the near rims of their dents), then the roles' text. t: the clock (fixed under reduced motion)
 export function drawOver(ctx, X, h, s, t) {
-  if (!X || s <= ROOM_END) return
+  PROJ.drawOver(ctx, X?.proj, h, s - ROOM_END - OWN) // (the projects: nothing before this section's end, and their links hidden)
+  if (!X || s <= ROOM_END || s - ROOM_END > OWN) return
   const F = prep(X, h, s), rk = (F.rk || []).filter(Boolean).sort((a, b) => b.z - a.z) // the furthest first
   if (rk.length) drawBodies(ctx, X, F, rk, h, X.reduced ? 0 : t)
   ctx.setTransform(X.dpr, 0, 0, X.dpr, 0, 0)
