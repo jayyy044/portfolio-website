@@ -173,7 +173,7 @@ function over(ctx, V, h, b) {
   }
   if (b.hold >= 0 && b.hold < photos.ROOM) photos.over(ctx, K, h, b.hold) // (the photographs' arrows and counter)
   else photos.hide()
-  if (b.hold > photos.ROOM) contact.over(ctx, K, V.end, b.hold - photos.ROOM) // (then the way through, and the contact links)
+  if (b.hold > photos.ROOM) contact.over(ctx, K, h, b.hold - photos.ROOM) // (then on through the hole, and the contact card)
   else contact.hide()
   const r = b.cards.find((c) => c.a > 0.99 && c.t > TYPE)
   if (!r) return null

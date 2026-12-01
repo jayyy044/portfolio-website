@@ -1,349 +1,388 @@
-// CONTACT: the page's end. Past the last photograph (photos.js, in the face-on view sweep.js holds) the camera falls on
-// into the hole and comes out somewhere else: the same stars from another place (lensing.js SKY_VIEW turned), the hole
-// gone, and the contact links (src/contact.json) type in, in the middle of the screen. Two ways through, for now
-// (VARIANT, the preview switch below):
-// a, a wormhole: the shadow grows past the screen's edges as we fall in, the disk and the lensed sky rushing outward; a
-//    beat of nothing; then out of a white hole: its light pours out from a point in the middle, uncovering the new sky
-// b, through a spinning hole's ring: falling in, the light round the shadow blueshifts and crowds into a bright ring as
-//    everything behind goes dark; we fall through it, its nested images (each further in, twisted further round by the
-//    spin) streaming past as a tunnel, and out of the last into the new sky
-// Reduced motion: the screen fades to black and back up on the new sky; the links fade in.
-// A pure function of the scroll (sweep.js hole(), over()): scrolling back undoes it. All of it is glyphs, on the hole's
-// own letter grid (ascii.js), with a glow as its letters have
-import { SKY_VIEW } from './lensing'
-import { POOLS } from './blackhole'
-import { hash } from './name'
-import { line } from './photos'
+// CONTACT: the page's end, through the hole. Past the last photograph (photos.js, in the face-on view sweep.js holds)
+// the camera pushes on into the shadow (the hole grows past the screen, its disk parting round us, its middle coming to
+// the screen's) until the screen is all shadow. Inside, the throat: the hole as a wormhole, its wall the real shape of one
+// (Flamm's paraboloid, r = a + z^2 / 4a, narrowest at the throat, flaring out again past it), drawn in the hole's glyphs,
+// one per letter cell, by tracing each cell's ray to the wall. Light comes up it from the throat, hotter and bluer the
+// nearer the throat (blueshift), in rings that rush past and filaments twisted round the way the hole turns (frame
+// dragging); where a ray just grazes the wall the light piles up into a bright rim round the throat, like the photon
+// ring. Through the throat a small round window shows the far side's sky, growing as we fall. Past it the wall flares
+// away off the screen's edges and the camera coasts to rest in a quiet new starfield (the stars we saw through the
+// window: their streaks shorten to points as it slows), the view turned a little to one side to leave room. One star is
+// ahead of us: as the camera comes to rest it comes to rest beside us, a viewfinder's corners open round it and the
+// contact card types out next to it (each letter scrambles in its place, locks white hot, cools); its links are real
+// ones over it (src/contact.json). A pure function of the scroll and the clock (the clock only turns and twinkles
+// things): scrolling back rewinds it. Reduced motion: no push and no throat; the hole fades to black, the new sky fades
+// in, still, and the card fades in. (The experience section's spike, dive.js, ported to start from the face-on view)
+import { smooth, POOLS } from './blackhole'
+import { hash, bigger } from './name'
+import { put, render, addLayer, canvas, glowsOf, stroke, poolOf } from './asteroid'
 import LINKS from '../../contact.json'
 
-// ponytail: preview switch, delete once one is picked (keep that one's branches, drop the other's, LAND and land()).
-// /contact-a and /contact-b each show theirs, landing the page just before it; any other path gets a
-const LOOK = location.pathname.replace(/\/+$/, '').split('/').pop()
-const VARIANT = LOOK === 'contact-b' ? 'b' : 'a'
-const LAND = 0.15 // the preview lands this many screens of scroll before the way through
-
-// ---------- a: the wormhole, in screens of scroll after the photographs ----------
-const A_FALL = 0.5 // the shadow grows past the screen's edges over this, ever faster (we fall in), the disk and the lensed sky rushing outward
-const A_DARK = 0.14 // then nothing at all, for this
-const A_POUR = 0.65 // then the white hole's light pours out from a point in the middle and on past the screen's corners over this, uncovering the new sky
-const A_FLARE = 0.15 // first a point of light flares up in the middle over this much of A_POUR, then its light pours out
-const A_CORE_OUT = 0.5 // the point has gone out by this much of A_POUR
-const A_CORE = 2.2 // the point's size, in letters (the hole's cells)
-const A_FRONT = 1.3 // the light's leading edge: its half width, in letters (it thickens to twice that as it goes out)
-const A_TRAIL = 0.3 // behind it the light trails off over this much of the way it has come (higher = a longer pour)
-const A_RAYS = 140 // in this many rays (more = finer),
-const A_DASH = 5 // each broken into dashes this many letters apart, streaming out with it
-const A_SPIKE = 8 // the point's four spikes: how far they reach, in letters
-const A_FRONT_RGB = [255, 250, 242], A_TRAIL_RGB = [175, 205, 255], A_FAR_RGB = [125, 115, 235] // white hot at its edge, blue-white behind, violet furthest back
-// ---------- b: through the ring ----------
-const B_CROWD = 0.5 // falling in, the light round the shadow crowds into a bright ring over this, everything behind going dark
-const B_GROW = 0.15 // the shadow grows this much as it does
-const B_DARK_AT = 0.6 // from this much of the way on, everything but the ring goes dark (all its light in it by the end),
-const B_BOOST = 1.5 // the ring this many times as bright by then (back down as the tunnel's rings come up)
-const B_TINT = 0.8 // the disk's light turning blue as it does (0: not at all, 1: all the way)
-const B_TINT_RGB = [90, 140, 255] // (to this hue)
-const B_RING_W = [0.6, 2] // the ring's half width, in letters, from as it starts to brighten to as it crowds full
-const B_RIB = 1.1 // the rings in the tunnel: their half width, in letters, as wide across as the first (wider nearer, narrower further in)
-const B_STREAKS = 90 // the light falling in with us, in this many streaks round the screen, toward the ring
-const B_TUNNEL = 0.85 // then through the ring and its nested images, out of the last, over this
-const B_RINGS = 18 // rings to fall through, the first the one crowded, the last the way out
-const B_GAP = 0.32 // how far apart they are, in depth (the first is 1 away): lower = closer together, a faster tunnel
-const B_FOG = 0.55 // a ring fades as it goes further in, from this many of the first one's radii across (higher = a shorter-looking tunnel)
-const B_TWIST = 1.4 // the spin twists each one this far round (radians) for each step further in: its bright arcs run in spirals
-const B_ARCS = 3 // bright arcs round each ring
-const B_WALL = 0.2 // how bright the spirals are between the rings (0: none)
-const B_IN = 0.12 // the rings further in, and the way out at the end of them, come up over this much of B_TUNNEL
-const B_RING_RGB = [195, 218, 255], B_DEEP_RGB = [115, 105, 250], B_EXIT_RGB = [255, 250, 242] // a near ring, a far one, the way out
-// ---------- both ----------
-const COVER = 1.12 // the light has gone past the screen once it is this many times as far out as its furthest corner
-const NEW_YAW = 2.4, NEW_PITCH = -0.35 // the other side: the sky turned this far round and up (radians)
-const NEW_ZOOM = 1.8 // and seen this much closer up (1: as the hole's lensing has it, a very wide view; higher = narrower, calmer)
-const TINY = 0.5 // px: the hole's radius there, far off the screen (nothing of it to see)
-const GLOW = 0.6, GLOW_BLUR = 2 // the light's bloom: how strong, and how far (blur px on a quarter-size copy)
-const FADE = 0.3 // reduced motion: the screen fades to black over this, and back up over this
-// ---------- the links ----------
-const TEXT_LEAD = 0.04 // they start typing in this many screens of scroll after the way through
-const TYPE_IN = 0.18 // each line types in over this,
-const STAGGER = 0.05 // one after another, this far apart,
-const RISE = 8 // px, lifting this far as each comes in
-const END_HOLD = 0.3 // then this much scroll with all of it in: the page's end
-const TEXT_FS = [0.016, 11, 15] // their size: this much of the screen's shorter side, but between these px (smaller if the widest line wouldn't fit)
-const FIT = 0.88 // the widest line fits this much of the screen's width
-const TITLE = 1.3 // the heading this much bigger
-const TRACK = 0.2, TITLE_TRACK = 0.45 // letter spacing, in font sizes
-const TITLE_GAP = 3.2 // from the heading to the first link, in font sizes
-const ROW = 2.4 // from one link to the next, in font sizes (each link's box is this tall)
+// ---------- the beats, in screens of scroll after the photographs ----------
+const DIVE = [0.05, 0.85] // the camera pushes into the shadow: from, over
+const AIM_FIRST = 0.55 // the hole's middle comes to the screen's in this share of that, while the push builds
+const TUNNEL = [0.25, 1.95] // it falls down the throat and out the far side, coming to rest at the end: from, over
+const TUNNEL_IN = 0.3 // the throat's light fades in over this, from TUNNEL's start
+const TURN = [1.35, 0.8] // on the far side the view turns aside, making room for the card: from, over
+const OPEN_LEAD = 0.14, OPEN = 0.14 // the card's corners open this long before its star comes to rest, over this
+const TYPE = 0.3 // the card types out over this, from when its star comes to rest
+const END_HOLD = 0.4 // then it holds this long, and the page ends
+const REST0 = TUNNEL[0] + TUNNEL[1] // its star comes to rest as the fall ends
+export const ROOM = REST0 + TYPE + END_HOLD // screens of scroll this section adds (sweep.js)
+const LAND = 0.15 // the preview (/contact) lands this many screens of scroll before the push
+// ---------- the push into the shadow ----------
+const COVER = 1.15 // it stops once the shadow is this much bigger than it needs to be to cover the screen
+// ---------- the throat (lengths in throat radii) ----------
+const FROM_Z = -30 // where the fall starts, before the throat (negative): further = a smaller window and a longer funnel
+const TO_Z = 6 // where it comes to rest, past it
+const FOCAL = 0.8 // the camera's focal length, in half screen diagonals: smaller = a wider view (the wall stays in view longer past the throat)
+const GLOW_FALL = 2.6 // the light up the wall falls off over about this far from the throat
+const RIM = 1.6, RIM_W = 0.55 // the bright rim where the rays graze the wall round the throat: how much brighter, and how tight
+const RING_DZ = 0.7 // from one ring of light to the next, along the throat
+const RING_W = 0.08 // how thick a ring is
+const SMEAR = 0.012 // how much the rings smear along the throat as it rushes past: how far it moves in one exposure, in screens of scroll
+const RING_K = 1.1, FIL_K = 0.55 // how bright the rings are, and the filaments of light between them
+const FIL_N = [9, 17] // how many filaments round the throat, in two sets
+const TWIST = 2.2 // how far the filaments twist round as they go down through the throat, radians (frame dragging)
+const SPIN = 0.25 // how fast they turn, radians a clock second
+const BLUE_SHIFT = 0.75, BLUE_FALL = 1.8 // how much of the light near the throat is blue (the infalling light blueshifted), and over how far
+const WALL_LUM = 1.05 // how bright it all is
+const FLOOR = 0.07 // glyphs dimmer than this are left out
+// ---------- the far side's sky ----------
+const STARS = 1800 // how many stars (on a 1700 px diagonal screen; fewer on smaller ones) (dive.js had 900: with NEAR 3.5 that lit one star at rest)
+const DEPTH = [2, 70] // they lie this far past the throat, from, to
+const NEAR = 25 // a star at this distance is at full brightness; further ones dim as the square of the distance (higher = more of them show)
+const STAR_FAR = 0.8 // the farthest share of them fades in as they come nearer
+const STAR_MIN = 0.12 // the faintest a star is drawn at
+const WARM_STARS = 0.18 // the share of them in the hole's warm colours (the rest blue-white)
+const STREAK = 0.05, STREAK_MAX = 0.3 // their streaks while the camera moves: how long (screens of scroll of travel), and the most, in screen diagonals
+const TWINKLE = 0.18 // how much they twinkle
+const VP = [0.68, 0.44], VP_TALL = [0.5, 0.25] // where the view's centre turns to, in screen widths and heights from the top left ([wide, tall], blended by showcase.js's tw)
+// ---------- the card's star and the card ----------
+const ROLE_D = 5 // its star comes to rest this far away
+const ROLE_LUM = 1.1 // how bright it is at rest
+const FLARE = 0.6 // how much brighter it flares as the card opens, then settles
+const CARD_X = [0.1, 0.09], CARD_RIGHT = [0.56, 0.91] // the card's left edge and the furthest right it reaches, in screen widths ([wide, tall])
+const CARD_Y = [0.5, 0.64] // its middle, in heights of the short viewport from the top
+const FONT_MIN = 14, FONT_MAX = 22 // its size, px: as big as fits, up to a FONT_W-th of the screen's width or a FONT_H-th of its height
+const FONT_W = [62, 25], FONT_H = [40, 52] // ([wide, tall])
+const FONT_FIT = 10 // but smaller, down to this, where its longest line wouldn't fit across
+const TITLE = 1.5 // the heading's size, against the rest
+const LINE_GAP = 1.55 // line height, in font sizes
+const LINK_GAP = 1.35 // from one link to the next, in lines (each link's box is this tall)
+const DESC_GAP = 0.6 // extra room above the links, in lines
 const COL_GAP = 3 // characters between a link's name and where it goes
-const HEADING = 'SAY HELLO'
-const TEXT_BACK = 0.55 // the stars behind them dimmed this much, softly round them (0: not at all)
-const TITLE_RGB = [244, 240, 248], LABEL_RGB = [150, 146, 164], LINK_RGB = [150, 200, 255] // (photos.js's caption, details and arrow blue)
+const PAD = 1.4 // the corners stand this far off the text, in font sizes
+const ARM = 2 // how long their arms are, in characters
+const KICKER = 'contact', HEADING = 'Say hello' // its top line (by its star) and its heading
+const CORNER_RGB = [150, 170, 205], CORNER_A = 0.7 // the corners' colour and brightness
+const KICK_RGB = [255, 177, 90], TITLE_RGB = [244, 240, 248], NAME_RGB = [128, 132, 150], LINK_RGB = [150, 200, 255] // the top line (the
+// about-me's kicker colour), the heading, a link's name, where it goes (the projects' link blue)
+const HOT_RGB = [255, 250, 242] // a letter as it locks, white hot
+const SCRAMBLE = 0.025, SWAPS = 3, SCRAMBLE_ALPHA = 0.4, SCRAMBLE_SET = 'acemnorsuvxz' // before a letter locks it scrambles in its place: screens of scroll, glyphs, brightness
+const COOL = 0.1 // screens of scroll a locked letter takes to cool to its colour
+const GLOW = 0.25 // the bloom round the text
+const CLEAR = 1.2 // the stars part round the open card: this far past its corners they are back to full, in font sizes
+// ---------- reduced motion ----------
+const VEIL = [0.05, 0.5] // the hole fades to black: from, over
+const SKY_IN = [0.45, 0.4] // then the new sky fades in
 
 const MONO = '"JetBrains Mono", Menlo, Consolas, monospace'
-const TAU = Math.PI * 2
 const c01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x)
-const smooth = (x) => { x = c01(x); return x * x * (3 - 2 * x) }
+const smoother = (x) => { x = c01(x); return x * x * x * (x * (6 * x - 15) + 10) }
 const lerp = (a, b, k) => a + (b - a) * k
-const mix = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]
+const mix = (a, b, k) => a.map((v, i) => Math.round(v + (b[i] - v) * k))
+const now = () => performance.now() / 1000
 
 // the links shown: contact.json's, those with a url, each { label, url, text: where it goes, as shown }
-const ROWS = LINKS.filter((l) => l.url).map((l) => ({ label: l.label.toUpperCase(), url: l.url, text: l.url.replace(/^mailto:/, '').replace(/^https?:\/\/(www\.)?/, '').replace(/^\/+|\/+$/g, '') }))
-const THROUGH = VARIANT === 'a' ? A_FALL + A_DARK + A_POUR : B_CROWD + B_TUNNEL // the way through
-const TEXT_AT = THROUGH + TEXT_LEAD
-export const ROOM = TEXT_AT + ROWS.length * STAGGER + TYPE_IN + END_HOLD // screens of scroll this section adds (sweep.js)
+const ROWS = LINKS.filter((l) => l.url).map((l) => ({ label: l.label, url: l.url, text: l.url.replace(/^mailto:/, '').replace(/^https?:\/\/(www\.)?/, '').replace(/^\/+|\/+$/g, '') }))
 
-// how far the screen's furthest corner is from (x, y)
-const corner = (K, x, y) => Math.hypot(Math.max(x, K.W - x), Math.max(y, K.H - y))
-// b: the ring's radius, crowding (k: 0..1), from the end view's E
-const ringR = (E, k) => 1.03 * E.R * (1 + B_GROW * smooth(k))
-// b: how bright a ring is at angle a, turned by the spin (turn: radians): B_ARCS bright arcs, unevenly
-const arcs = (u) => { const x = 0.5 + 0.5 * Math.sin(B_ARCS * u + 0.8 * Math.sin(2 * u)); return x * x }
-const ringTex = (a, turn) => 0.4 + 0.6 * arcs(a + turn)
+// ---------------- layout ----------------
+// made once per screen (sweep.js's K: W, H, Hs, dpr, art: the hole's letter grid, reduced, tw: wide 0 .. tall 1)
+let X = null
+function make(K) {
+  if (X?.K === K) return X
+  const { W, H, Hs, dpr, art, reduced, tw } = K, snap = (v) => Math.round(v * dpr) / dpr, bl = (p) => lerp(p[0], p[1], tw)
+  const [cv, x] = canvas(Math.round(W * dpr), Math.round(H * dpr)), [tc, tx] = canvas(Math.round(W * dpr), Math.round(H * dpr)), [gc, gx] = canvas(Math.max(1, Math.round(W / 3)), Math.max(1, Math.round(H / 3)))
+  X = { K, W, H, dpr, A: art, reduced, F: { s: NaN }, key: '', tc, tx, gc, gx }
+  X.T = { A: art, buckets: new Map(), cv, x, glows: glowsOf(W, H), dpr, W, H, knock: null } // the glyph layer (asteroid.js put, render)
 
-// The hole, v screens of scroll past the photographs, from where the end view (h: { x, y, R }) has it: a, falling in, its
-// shadow grows past the screen's corners; b, it grows by B_GROW; then the other side (away()). Reduced motion: cut there
-// halfway, in the dark (over())
-export function hole(K, h, v) {
-  if (K.reduced) return v < THROUGH / 2 ? h : away(K, h)
-  if (VARIANT === 'a') {
-    if (v >= A_FALL + A_DARK / 2) return away(K, h)
-    const k = c01(v / A_FALL)
-    return { ...h, R: h.R * ((COVER * corner(K, h.x, h.y)) / 0.97 / h.R) ** (k * k) }
-  }
-  if (v >= B_CROWD) return away(K, h)
-  return { ...h, R: h.R * (1 + B_GROW * smooth(v / B_CROWD)) }
-}
-// the other side: the sky turned and closer up (lensing.js SKY_VIEW: grid.js camera() sets it afresh before this), the
-// hole tiny and far off the screen (so none of its letters, nor its bending, show)
-function away(K, h) {
-  SKY_VIEW.yaw += NEW_YAW
-  SKY_VIEW.pitch += NEW_PITCH
-  SKY_VIEW.hR *= NEW_ZOOM
-  return { x: h.x, y: h.y + 10 * (K.W + K.H), R: TINY }
-}
+  // the throat
+  X.f = (FOCAL * Math.hypot(W, H)) / 2
+  X.th0 = Math.atan(FROM_Z / 2)
+  X.th1 = Math.atan(TO_Z / 2)
+  X.vp = [bl([VP[0], VP_TALL[0]]) * W, bl([VP[1], VP_TALL[1]]) * Hs]
 
-// ---------------- glyphs of light ----------------
-// a layer the size of the screen to draw them in, and a quarter-size one for their glow; made once per letter grid
-let GL = null
-function layer(K) {
-  const A = K.art
-  if (GL?.A === A) return GL
-  const cv = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c }
-  const c = cv(A.W * A.dpr, A.H * A.dpr), g = cv(A.W / 4, A.H / 4)
-  return (GL = { A, c, x: c.getContext('2d'), g, gx: g.getContext('2d'), buckets: new Map() })
-}
-// Lights the hole's letter cells within rmax of (cx, cy) and draws them over ctx with their glow: for each, cell(d, dx,
-// dy, k) (d: its distance from there, px; k: its index in the grid) sets O.b (how bright, 0..), O.ch (its glyph) and
-// O.rgb. Drawn 'lighter', so what is under them shows through their dark
-const O = { b: 0, ch: '', rgb: null }
-function glyphs(ctx, K, cx, cy, rmax, cell) {
-  const L = layer(K), A = L.A, { G, cols, rows, CW, CH, dpr } = A, x = L.x
-  x.setTransform(1, 0, 0, 1, 0, 0)
-  x.clearRect(0, 0, L.c.width, L.c.height)
-  const i0 = Math.max(0, Math.floor((cx - rmax) / CW)), i1 = Math.min(cols - 1, Math.ceil((cx + rmax) / CW)), j0 = Math.max(0, Math.floor((cy - rmax) / CH)), j1 = Math.min(rows - 1, Math.ceil((cy + rmax) / CH))
-  let n = 0
-  for (let j = j0; j <= j1; j++) {
-    for (let i = i0; i <= i1; i++) {
-      const k = j * cols + i, dx = G.px[k] - cx, dy = G.py[k] - cy, d = Math.hypot(dx, dy)
-      if (d > rmax) continue
-      O.b = 0
-      cell(d, dx, dy, k)
-      if (O.b < 0.05 || !O.ch) continue
-      const f = Math.min(1.2, O.b), key = `rgb(${Math.min(255, O.rgb[0] * f) & ~3},${Math.min(255, O.rgb[1] * f) & ~3},${Math.min(255, O.rgb[2] * f) & ~3})` // (colours rounded, so few fill styles)
-      let b = L.buckets.get(key)
-      if (!b) L.buckets.set(key, (b = []))
-      b.push(k, O.ch)
-      n++
-    }
+  // the far side's stars, scattered through a cone round the way we go, as many at each distance as cover the screen there
+  const n = Math.round(STARS * Math.min(1.2, Math.max(0.45, Math.hypot(W, H) / 1700))), apex = TO_Z - 4
+  const lo = (DEPTH[0] - apex) ** 3, hi = (DEPTH[1] - apex) ** 3
+  X.st = { n, x: new Float32Array(n), y: new Float32Array(n), z: new Float32Array(n), m: new Float32Array(n), warm: new Uint8Array(n), ph: new Float32Array(n) }
+  for (let k = 0; k < n; k++) {
+    const z = apex + Math.cbrt(lo + hash(k, 1) * (hi - lo)), span = 1.7 * (z - apex)
+    X.st.z[k] = z
+    X.st.x[k] = (2 * hash(k, 2) - 1) * span
+    X.st.y[k] = (2 * hash(k, 3) - 1) * span
+    X.st.m[k] = 0.35 + 0.65 * hash(k, 4) ** 3 // mostly faint
+    X.st.warm[k] = hash(k, 5) < WARM_STARS ? 1 : 0
+    X.st.ph[k] = hash(k, 6) * 6.283
   }
-  if (!n) return
-  x.setTransform(dpr, 0, 0, dpr, 0, 0)
-  x.font = A.font
-  x.textAlign = 'center'
-  x.textBaseline = 'middle'
-  for (const [key, b] of L.buckets) {
-    if (!b.length) continue
-    x.fillStyle = key
-    for (let q = 0; q < b.length; q += 2) x.fillText(b[q + 1], G.px[b[q]], G.py[b[q]])
-    b.length = 0
-  }
-  L.gx.clearRect(0, 0, L.g.width, L.g.height)
-  L.gx.filter = `blur(${GLOW_BLUR}px)`
-  L.gx.drawImage(L.c, 0, 0, L.g.width, L.g.height)
-  L.gx.filter = 'none'
-  ctx.setTransform(1, 0, 0, 1, 0, 0)
-  ctx.globalCompositeOperation = 'lighter'
-  ctx.drawImage(L.c, 0, 0)
-  ctx.globalAlpha = GLOW
-  ctx.drawImage(L.g, 0, 0, L.c.width, L.c.height)
-  ctx.globalAlpha = 1
-  ctx.globalCompositeOperation = 'source-over'
-}
-// a line of letters along (dx, dy) on screen: - / | \ (blackhole.js's ring letters)
-const along = (dx, dy) => { const s = (((Math.atan2(-dy, dx) * 180) / Math.PI) % 180 + 180) % 180; return s < 22.5 || s >= 157.5 ? '-' : s < 67.5 ? '/' : s < 112.5 ? '|' : '\\' }
-// a letter of the hole's for brightness b (its pools, dark to bright), varied cell by cell (seed s)
-const dense = (b, k, s) => { const p = POOLS[Math.min(3, Math.max(0, Math.floor(b * 3.6)))]; return p[Math.floor(hash(k, s) * p.length)] }
 
-// black over the screen (alpha a) from r0 out round (cx, cy): none inside r0, all of a by r1 (r1 <= 0: everywhere)
-function veil(ctx, K, cx, cy, r0, r1, a) {
-  if (a <= 0.002) return
-  const d = K.dpr
-  ctx.setTransform(d, 0, 0, d, 0, 0)
-  if (r1 <= 0) ctx.fillStyle = `rgba(0,0,0,${a.toFixed(3)})`
-  else {
-    const g = (ctx.fillStyle = ctx.createRadialGradient(cx, cy, Math.max(0, Math.min(r0, r1 - 1)), cx, cy, r1))
-    g.addColorStop(0, 'rgba(0,0,0,0)')
-    g.addColorStop(1, `rgba(0,0,0,${a.toFixed(3)})`)
-  }
-  ctx.fillRect(0, 0, K.W, K.H)
-}
-
-// ---------------- a: the white hole's light ----------------
-// q of the way through A_POUR (< 0: still dark), round the end view's middle (E)
-function pour(ctx, K, E, q) {
-  const cw = K.art.CW, far = COVER * corner(K, E.x, E.y) + 4 * A_FRONT * cw, r = far * (1 - (1 - c01((q - A_FLARE) / (1 - A_FLARE))) ** 2.2) // (fast out of the point, slowing)
-  veil(ctx, K, E.x, E.y, r - 3 * A_FRONT * cw, r, 1) // (the new sky, only where the light has been)
-  if (q <= 0 || q >= 1) return
-  const core = smooth(q / A_FLARE) * (1 - smooth((q - A_FLARE) / (A_CORE_OUT - A_FLARE))), cr = A_CORE * cw, fw = A_FRONT * cw * (1 + r / far), tl = A_TRAIL * r + cw
-  const fade = smooth(r / (2 * fw)) * (1 - smooth((q - 0.6) / 0.4)) // (none till it leaves the point; it thins out as it reaches the corners)
-  const ch = K.art.CH, sl = A_SPIKE * cw
-  glyphs(ctx, K, E.x, E.y, r + 3 * fw, (d, dx, dy, k) => {
-    const f = Math.exp(-(((d - r) / fw) ** 2)), dot = Math.exp(-((d / cr) ** 2))
-    const hs = Math.exp(-((dy / (0.6 * ch)) ** 2) - Math.abs(dx) / sl), vs = Math.exp(-((dx / (0.6 * cw)) ** 2) - Math.abs(dy) / sl) // (its spikes)
-    const bin = ((Math.atan2(dy, dx) / TAU + 0.5) * A_RAYS) % A_RAYS, ray = (0.15 + 0.85 * hash(Math.floor(bin), 3) ** 2) * Math.exp(-((((bin % 1) - 0.5) / 0.3) ** 2))
-    const back = d < r ? Math.exp(-(r - d) / tl) * ray * (0.3 + 0.7 * (0.5 + 0.5 * Math.cos((TAU * (r - d)) / (A_DASH * cw)))) : 0
-    const bf = 1.1 * f * fade, bt = 0.9 * back * fade, bc = 1.6 * core * Math.max(dot, 0.8 * hs, 0.8 * vs)
-    O.b = Math.max(bf, bt, bc)
-    if (bc >= bf && bc >= bt) { // (the point)
-      O.ch = dot >= 0.8 * Math.max(hs, vs) ? dense(bc, k, 7) : hs > vs ? '-' : '|'
-      O.rgb = mix(A_TRAIL_RGB, A_FRONT_RGB, smooth(bc / 0.7))
-    } else if (bt > bf) { // (a ray, streaming out)
-      O.ch = along(dx, dy)
-      O.rgb = mix(A_TRAIL_RGB, A_FAR_RGB, smooth((r - d) / (2 * tl)))
-    } else { // (its leading edge: round it, white hot where brightest)
-      O.ch = bf > 0.85 ? dense(bf, k + Math.floor(r / cw) * 7919, 11) : along(-dy, dx)
-      O.rgb = mix(A_TRAIL_RGB, A_FRONT_RGB, smooth(bf / 0.8))
-    }
-  })
-}
-
-// ---------------- b: the ring, and the tunnel ----------------
-// crowding, q of the way through B_CROWD: the disk's light turning blue (over the hole's letters), the dark closing in
-// from the screen's edges, the light falling in with us in streaks, and the ring brightening at the shadow's edge
-function crowd(ctx, K, E, q) {
-  const cw = K.art.CW, R = ringR(E, q), far = COVER * corner(K, E.x, E.y), m = smooth(q)
-  if (m > 0.002) { // (blueshift: the letters' hue and saturation, their own brightness)
-    ctx.setTransform(1, 0, 0, 1, 0, 0)
-    ctx.globalCompositeOperation = 'color'
-    ctx.fillStyle = `rgba(${B_TINT_RGB},${(B_TINT * m).toFixed(3)})`
-    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height)
-    ctx.globalCompositeOperation = 'source-over'
-  }
-  const fw = cw * lerp(B_RING_W[0], B_RING_W[1], m), edge = lerp(far, R + 2 * fw, m)
-  veil(ctx, K, E.x, E.y, edge - lerp(far, 6 * fw, m) * 0.6, edge, m)
-  const dark = smooth((q - B_DARK_AT) / (1 - B_DARK_AT)), lit = smooth(q / 0.6) * lerp(1, B_BOOST, dark), rgb = mix([255, 172, 78], B_RING_RGB, smooth(q / 0.7)) // (from the hole's amber)
-  veil(ctx, K, E.x, E.y, 0, 0, dark)
-  glyphs(ctx, K, E.x, E.y, far, (d, dx, dy, k) => {
-    const a = Math.atan2(dy, dx), f = Math.exp(-(((d - R) / fw) ** 4)) * ringTex(a, B_TWIST * (1 + 0.5 * (1 - m)))
-    let s = 0
-    if (d > R + fw) { // (a streak, falling in: in its own lane, its head nearer the ring the further it's come)
-      const bin = ((a / TAU + 0.5) * B_STREAKS) % B_STREAKS, n = Math.floor(bin), head = lerp(far, R, (hash(n, 5) + 1.6 * q) % 1), len = 0.18 * (head - R) + 2 * cw
-      if (d > head && d < head + len) s = (1 - (d - head) / len) * Math.exp(-((((bin % 1) - 0.5) / 0.22) ** 2)) * (0.4 + 0.6 * hash(n, 6)) * smooth(q / 0.2) * (1 - smooth((q - 0.75) / 0.25))
-    }
-    const br = 1.15 * f * lit
-    O.b = Math.max(br, 0.7 * s)
-    O.ch = br >= 0.7 * s ? (br > 0.8 ? dense(br, k, 17) : along(-dy, dx)) : along(dx, dy)
-    O.rgb = br >= 0.7 * s ? mix(rgb, B_EXIT_RGB, smooth((br - 0.7) / 0.5)) : B_RING_RGB
-  })
-}
-// through the tunnel, q of the way through B_TUNNEL: all dark but the rings, each Rr / its depth across (Rr: the ring
-// crowded; the first 1 deep as it starts, the rest B_GAP apart behind it), fading as they go further in, and the spirals
-// their arcs make between them; the way out, the last, letting the new sky through
-function tunnel(ctx, K, E, q) {
-  const cw = K.art.CW, Rr = ringR(E, 1), far = COVER * corner(K, E.x, E.y), last = B_RINGS - 1, zEnd = 1 + last * B_GAP
-  const at = (zEnd - Rr / far) * smooth(q), inner = smooth(q / B_IN) // (at: how far in, the last ring past the corners at the end)
-  const zOf = (i) => 1 + i * B_GAP - at, rOut = Rr / zOf(last), first = Math.max(0, Math.ceil((at - 1) / B_GAP - 1e-9)), rIn = zOf(first) > 0 ? Rr / zOf(first) : Infinity
-  veil(ctx, K, E.x, E.y, rOut - 2 * cw, rOut, 1)
-  veil(ctx, K, E.x, E.y, 0, 0, 1 - inner)
-  const ring = (i, d) => { // (ring i's light at d, px from the middle)
-    const z = zOf(i), r = Rr / z
-    if (z <= 0 || r > far * 1.3) return 0
-    const w = cw * Math.max(0.5, (i ? B_RIB : lerp(B_RING_W[1], B_RIB, inner)) * Math.sqrt(r / Rr))
-    return Math.exp(-(((d - r) / w) ** 4)) * smooth(r / (B_FOG * Rr)) * (i ? inner : lerp(B_BOOST, 1, inner))
-  }
-  glyphs(ctx, K, E.x, E.y, Math.min(far, rIn + 2 * cw * B_RING_W[1] * Math.sqrt(rIn / Rr)), (d, dx, dy, k) => {
-    const z = Rr / Math.max(d, 1e-3) + at, n = Math.min(last, Math.max(0, Math.round((z - 1) / B_GAP))), a = Math.atan2(dy, dx) // (z: the depth of the wall it shows, from where the tunnel began)
-    let b = 0, i = n
-    for (const j of [n - 1, n, n + 1]) { if (j < 0 || j > last) continue; const g = ring(j, d); if (g > b) { b = g; i = j } }
-    b *= 1.15 * ringTex(a, B_TWIST * zOf(i))
-    const w = d < rIn && d > rOut ? B_WALL * inner * arcs(a + B_TWIST * (z - at)) ** 6 * smooth(d / (B_FOG * Rr)) : 0 // (the spirals, on the wall between the first ring and the last)
-    O.b = Math.max(b, w)
-    if (b >= w) {
-      O.ch = b > 0.8 ? dense(b, k, 17) : along(-dy, dx)
-      O.rgb = mix(i === last ? B_EXIT_RGB : mix(B_DEEP_RGB, B_RING_RGB, smooth(Rr / zOf(i) / Rr)), B_EXIT_RGB, smooth((b - 0.7) / 0.5))
-    } else {
-      O.ch = along(dx, dy)
-      O.rgb = mix(B_DEEP_RGB, B_RING_RGB, smooth(d / Rr))
-    }
-  })
-}
-
-// ---------------- the links ----------------
-// laid out round the middle of the short viewport: the heading's size and letter step, the links' size and step, where
-// each line is and how wide the links' block runs
-function layout(ctx, K) {
-  const n = Math.max(...ROWS.map((r) => r.label.length)) + COL_GAP, cols = Math.max(0, ...ROWS.map((r) => n + r.text.length))
-  let fs = Math.max(TEXT_FS[1], Math.min(TEXT_FS[2], TEXT_FS[0] * Math.min(K.W, K.Hs)))
-  const step = (q, tr) => { ctx.font = `500 ${q.toFixed(2)}px ${MONO}`; return ctx.measureText('0').width + tr * q }
-  const wide = (q) => Math.max(cols * step(q, TRACK), HEADING.length * step(q * TITLE, TITLE_TRACK)) // (as wide as they run)
-  fs *= Math.min(1, (FIT * K.W) / wide(fs)) // (smaller on a narrow screen: they scale evenly, so this fits)
-  const adv = step(fs, TRACK), tadv = step(fs * TITLE, TITLE_TRACK), h = TITLE_GAP * fs + (ROWS.length - 1) * ROW * fs, y0 = K.Hs / 2 - h / 2
-  return { fs, adv, tadv, n, w: wide(fs), h, x0: K.W / 2 - (cols * adv) / 2, y0, rowY: (j) => y0 + TITLE_GAP * fs + j * ROW * fs }
-}
-// u screens of scroll since they began (reduced: fading in): the heading, then each link, rising and typing in; their
-// links over them once typed
-function links(ctx, K, u) {
-  if (u <= 0) return place(null)
-  const L = layout(ctx, K), R = K.reduced, d = K.dpr
-  const rise = (j) => smooth((u - j * STAGGER) / (0.6 * TYPE_IN)), typed = (j) => (R ? 1 : c01((u - j * STAGGER) / TYPE_IN))
-  const lift = (a) => (R ? 0 : RISE * (1 - a))
-  ctx.setTransform(d, 0, 0, d, 0, 0)
-  ctx.globalCompositeOperation = 'source-over'
-  const back = TEXT_BACK * rise(0), rx = L.w / 2 + 4 * L.fs, ry = L.h / 2 + 3 * L.fs // (the stars dimmed round them, softly)
-  if (back > 0.002) {
-    ctx.translate(K.W / 2, K.Hs / 2)
-    ctx.scale(rx / ry, 1)
-    const g = (ctx.fillStyle = ctx.createRadialGradient(0, 0, 0, 0, 0, 1.6 * ry))
-    g.addColorStop(0, `rgba(0,0,0,${back.toFixed(3)})`)
-    g.addColorStop(0.55, `rgba(0,0,0,${(0.8 * back).toFixed(3)})`)
-    g.addColorStop(1, 'rgba(0,0,0,0)')
-    ctx.fillRect(-1.6 * ry, -1.6 * ry, 3.2 * ry, 3.2 * ry)
-    ctx.setTransform(d, 0, 0, d, 0, 0)
-  }
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.font = `500 ${(L.fs * TITLE).toFixed(2)}px ${MONO}`
-  line(ctx, HEADING, K.W / 2, L.y0 + lift(rise(0)), L.tadv, TITLE_RGB, rise(0), typed(0))
-  ctx.font = `500 ${L.fs.toFixed(2)}px ${MONO}`
-  const boxes = []
+  // the card: its top line, its heading, then a line a link (its name, then where it goes)
+  const left = bl(CARD_X) * W, right = bl(CARD_RIGHT) * W, nameW = Math.max(0, ...ROWS.map((r) => r.label.length)) + COL_GAP
+  const longest = Math.max(KICKER.length + 2, HEADING.length * TITLE, ...ROWS.map((r) => nameW + r.text.length)) // (in characters of the body's size)
+  const fs = Math.round(Math.max(FONT_FIT, Math.min(Math.max(FONT_MIN, Math.min(FONT_MAX * bigger(W, H), W / bl(FONT_W), H / bl(FONT_H))), (right - left) / (0.6 * longest)))) // (JetBrains Mono: 0.6 of its size across)
+  const ft = Math.round(fs * TITLE)
+  X.font = `500 ${fs}px ${MONO}`
+  X.fontT = `500 ${ft}px ${MONO}`
+  tx.font = X.font
+  const cw = tx.measureText('M').width
+  tx.font = X.fontT
+  const cwT = tx.measureText('M').width, lh = fs * LINE_GAP, lhT = ft * 1.3
+  const rows = [], add = (str, rgb, T, y, c0 = 0, link = -1) => rows.push({ str, rgb, T, y, c0, link })
+  let y = lh / 2
+  add(KICKER, KICK_RGB, 0, y, 2) // (its star is the first cell of this line)
+  y += lh * 0.5 + lhT * 0.62
+  add(HEADING, TITLE_RGB, 1, y)
+  y += lhT * 0.62 + lh * (0.5 + DESC_GAP)
   ROWS.forEach((r, i) => {
-    const j = i + 1, a = rise(j), k = typed(j), y = L.rowY(i) + lift(a), mid = (col, len) => L.x0 + (col + len / 2) * L.adv
-    line(ctx, r.label, mid(0, r.label.length), y, L.adv, LABEL_RGB, a, c01(k / 0.5))
-    line(ctx, r.text, mid(L.n, r.text.length), y, L.adv, LINK_RGB, a, c01((k - 0.2) / 0.8))
-    boxes.push(k >= 1 && a > 0.5 ? { x0: L.x0 - 0.5 * L.adv, x1: L.x0 + (L.n + r.text.length) * L.adv, y0: L.rowY(i) - (ROW * L.fs) / 2, y1: L.rowY(i) + (ROW * L.fs) / 2 } : null)
+    add(r.label, NAME_RGB, 0, y + i * lh * LINK_GAP, 0, i)
+    add(r.text, LINK_RGB, 0, y + i * lh * LINK_GAP, nameW, i)
   })
-  place(boxes)
+  const h = rows.at(-1).y + lh / 2, top = bl(CARD_Y) * Hs - h / 2
+  let wMax = 0
+  X.slots = []
+  rows.forEach((row) => {
+    const w = row.T ? cwT : cw
+    wMax = Math.max(wMax, (row.c0 + row.str.length) * w)
+    ;[...row.str].forEach((ch, c) => ch !== ' ' && X.slots.push({ ch, T: row.T, rgb: row.rgb, x: snap(left + (row.c0 + c + 0.5) * w), y: snap(top + row.y), link: row.link }))
+  })
+  X.slots.forEach((q, k) => {
+    q.k = k / Math.max(1, X.slots.length - 1)
+    q.at = REST0 - 0.03 + TYPE * (0.05 + 0.95 * q.k) // in reading order
+  })
+  const pad = PAD * fs
+  X.card = {
+    rest: REST0,
+    star: [left + 0.5 * cw, top + lh / 2], // where its star comes to rest: the first cell of its top line
+    box: [left - pad, top - pad * 0.8, left + wMax + pad, top + h + pad * 0.8],
+    // each link's box over its line, and when its last letter locks
+    links: ROWS.map((r, i) => ({ x0: left - 0.3 * cw, x1: left + (nameW + r.text.length + 0.3) * cw, y0: top + y + i * lh * LINK_GAP - (lh * LINK_GAP) / 2, y1: top + y + i * lh * LINK_GAP + (lh * LINK_GAP) / 2, at: Math.max(...X.slots.filter((q) => q.link === i).map((q) => q.at)) })),
+  }
+  Object.assign(X, { fs, cw })
+  // its star: as far ahead as puts it at its place on screen when the camera comes to rest
+  X.roleStar = [((X.card.star[0] - X.vp[0]) * ROLE_D) / X.f, ((X.card.star[1] - X.vp[1]) * ROLE_D) / X.f, TO_Z + ROLE_D]
+  return X
 }
 
-// Over everything, v screens of scroll past the photographs, round the end view E ({ x, y, R }: sweep.js's): the way
-// through, then the links
-export function over(ctx, K, E, v) {
-  if (K.reduced) veil(ctx, K, E.x, E.y, 0, 0, 1 - smooth(Math.abs(v - THROUGH / 2) / FADE))
-  else if (VARIANT === 'a') { if (v > A_FALL) pour(ctx, K, E, (v - A_FALL - A_DARK) / A_POUR) }
-  else if (v < B_CROWD) crowd(ctx, K, E, v / B_CROWD)
-  else if (v < THROUGH) tunnel(ctx, K, E, (v - B_CROWD) / B_TUNNEL)
-  links(ctx, K, v - (K.reduced ? THROUGH / 2 + FADE : TEXT_AT))
+// ---------------- the camera ----------------
+// where the camera is down the throat at u (screens of scroll after the photographs), in throat radii: it falls through
+// at an even pace as it sees it (each wall ring takes as long to pass), easing in and out
+const zcOf = (X, u) => (X.reduced ? TO_Z : 2 * Math.tan(lerp(X.th0, X.th1, smoother((u - TUNNEL[0]) / TUNNEL[1]))))
+// the view's centre on screen: the middle of the screen down the throat, turned aside past it
+function vpOf(X, u) {
+  const e = X.reduced ? 1 : smoother((u - TURN[0]) / TURN[1])
+  return [lerp(X.W / 2, X.vp[0], e), lerp(X.H / 2, X.vp[1], e)]
+}
+
+// The hole, v screens of scroll past the photographs, from where the end view (h: { x, y, R }) has it: it grows past the
+// screen till the shadow covers it with COVER to spare, its middle coming to the screen's, and stays so. Reduced motion:
+// as it is (it fades out instead: over())
+export function hole(K, h, v) {
+  const p = (v - DIVE[0]) / DIVE[1]
+  if (K.reduced || p <= 0) return h
+  const big = (COVER * Math.hypot(K.W / 2, K.H / 2)) / 0.95, a = smoother(p / AIM_FIRST)
+  return { x: lerp(h.x, K.W / 2, a), y: lerp(h.y, K.H / 2, a), R: h.R * Math.max(1, big / h.R) ** (smoother(p) ** 1.6) }
+}
+
+// ---------------- the throat ----------------
+// Every letter cell's ray traced to the wall (r = 1 + z^2 / 4 in throat radii, the camera at zc on its axis): it hits it
+// d ahead where d^2 + (2zc - 4s) d + 4 + zc^2 = 0 (s: the ray's slope, its distance from the view's centre over the focal
+// length), or goes through the throat. Lit by the light coming up from the throat, in rings and twisted filaments
+function drawThroat(X, h, zc, v, vx, vy, t, a) {
+  const { CW, CH, cols, rows } = X.A, f = X.f, T = X.T
+  const clip = h.R < 4 * Math.hypot(X.W, X.H) // the shadow's edge may still be on screen: the throat is only inside it
+  const blur = Math.abs(v) * SMEAR, w = Math.hypot(RING_W, blur), peak = RING_W / w, mean = (RING_W * 1.772) / RING_DZ
+  const streak = blur / (blur + 4 * RING_W) // how much of it is streaked the way we fall, 0..1
+  const spin = X.reduced ? 0 : SPIN * t, C = 4 + zc * zc
+  for (let j = 0; j < rows; j++) {
+    const py = (j + 0.5) * CH, dy = py - vy
+    for (let i = 0; i < cols; i++) {
+      const px = (i + 0.5) * CW, dx = px - vx, s = Math.sqrt(dx * dx + dy * dy) / f
+      const B = 2 * zc - 4 * s, disc = B * B - 4 * C
+      if (disc < 0 || B >= 0) continue // through the throat: the far side's sky
+      const sq = Math.sqrt(disc), d = (-B - sq) / 2, z = zc + d, az = Math.abs(z)
+      let L = a * WALL_LUM * Math.exp(-az / GLOW_FALL) * (1 + RIM * Math.exp(-sq / RIM_W))
+      if (clip) { const e = Math.hypot(px - h.cx, py - h.cy) / h.R; L *= smooth((0.94 - e) / 0.12) }
+      if (L < FLOOR) continue
+      // the rings: fixed along the wall, so they rush past; smeared as they do; evened out where they crowd closer than a cell or two
+      const q = z / RING_DZ, dr = (q - Math.round(q)) * RING_DZ, sp = (RING_DZ * f * sq) / (4 * d), res = smooth((sp - CH) / (2.5 * CH))
+      const ring = res * peak * Math.exp(-((dr / w) ** 2)) + (1 - res) * mean
+      // the filaments, twisted round through the throat and turning
+      const ph = Math.atan2(dy, dx) - TWIST * Math.atan(z / 2) - spin
+      const fil = 0.5 + 0.3 * Math.sin(FIL_N[0] * ph + 1.3 * z) + 0.2 * Math.sin(FIL_N[1] * ph - 0.8 * z + 2)
+      const I = L * (RING_K * ring + FIL_K * fil * fil)
+      if (I < FLOOR) continue
+      const hc = hash(i + 911, j + 3301)
+      let ch
+      if (hc < streak * (0.4 + 0.6 * res)) ch = stroke(dx, dy) // streaked the way we fall
+      else if (RING_K * ring > FIL_K * fil * fil && res > 0.5 && I > 0.25) ch = stroke(-dy, dx) // along a ring
+      else { const P = POOLS[poolOf(Math.min(1, I) * 0.8)]; ch = P[Math.floor(hash(i + 17, j + Math.floor(z * 4)) * P.length)] }
+      const heat = Math.min(1, 0.12 + 0.95 * Math.exp(-az / (1.4 * GLOW_FALL)) * Math.min(1.4, I))
+      const blue = hash(i + 77, j + 1201) < BLUE_SHIFT * Math.exp(-az / BLUE_FALL) + (z > 0 ? 0.35 : 0) ? 0 : 1 // blueshifted near the throat
+      put(T, ch, px, py, heat, Math.min(1.25, 0.2 + 0.85 * I), 0, blue)
+    }
+  }
+}
+
+// ---------------- the far side's sky ----------------
+// how far the card's corners have opened, 0..1
+const openOf = (X, u) => (X.reduced ? smooth : smoother)((u - X.card.rest + OPEN_LEAD) / OPEN)
+// how much the open card hides the stars at x, y: 1 under its text, 0 clear of it
+function cardMask(X, u, x, y) {
+  const o = openOf(X, u)
+  if (o <= 0) return 0
+  const [x0, y0, x1, y1] = X.card.box, F = CLEAR * X.fs
+  return o * smooth((x - x0 + F) / F) * smooth((x1 + F - x) / F) * smooth((y - y0 + F) / F) * smooth((y1 + F - y) / F)
+}
+
+// The stars, seen from zc with the view's centre at vx, vy; v: how fast the camera is going (throat radii a screen of
+// scroll), which streaks them out from the centre. Hidden by the throat's wall until we are through. a: how much shows
+function drawStars(X, u, zc, v, vx, vy, t, a, walls) {
+  const { st, f, T, W, H } = X, { CH } = X.A, diag = Math.hypot(W, H), C = 4 + zc * zc
+  const tw = X.reduced ? 0 : TWINKLE
+  const one = (x3, y3, z3, m, warm, ph, role) => {
+    const d = z3 - zc
+    if (d < 0.4) return
+    const sx = (f * x3) / d, sy = (f * y3) / d, px = vx + sx, py = vy + sy
+    if (px < -0.3 * W || px > 1.3 * W || py < -0.3 * H || py > 1.3 * H) return
+    if (walls) { // behind the wall?
+      const B = 2 * zc - (4 * Math.hypot(sx, sy)) / f, disc = B * B - 4 * C
+      if (disc >= 0 && B < 0 && (-B - Math.sqrt(disc)) / 2 < d) return
+    }
+    let lum = a * m * Math.min(1, (NEAR / d) ** 2) * smooth((DEPTH[1] - z3 + zc - 2) / (STAR_FAR * (DEPTH[1] - DEPTH[0]))) * (1 - tw + tw * Math.sin(1.7 * t + ph))
+    if (!role) lum *= 1 - cardMask(X, u, px, py)
+    if (lum < STAR_MIN) return
+    const g = lum > 0.85 ? '*' : lum > 0.5 ? '+' : lum > 0.3 ? "'" : '.'
+    const heat = warm ? 0.55 + 0.3 * lum : 0.5 + 0.45 * lum
+    put(T, g, px, py, heat, 0.15 + 0.85 * lum, 0, warm)
+    // its streak, back toward the view's centre: as far as it moves on screen in STREAK of scroll
+    const r = Math.hypot(sx, sy), len = Math.min(STREAK_MAX * diag, (r / d) * Math.abs(v) * STREAK), n = Math.floor(len / (0.8 * CH))
+    if (n < 1 || r < 1) return
+    const ux = sx / r, uy = sy / r, ch = stroke(ux, uy)
+    for (let k = 1; k <= n; k++) {
+      const w = 1 - k / (n + 1), l = lum * w * 0.85
+      if (l < STAR_MIN) break
+      put(T, ch, px - ux * k * 0.8 * CH, py - uy * k * 0.8 * CH, heat * w, 0.15 + 0.85 * l, 0, warm)
+    }
+  }
+  for (let k = 0; k < st.n; k++) one(st.x[k], st.y[k], st.z[k], st.m[k], st.warm[k], st.ph[k], false)
+  // the card's star: brighter, warm white; it flares as the card opens
+  const c = X.card, o = openOf(X, u), fl = 1 + FLARE * smooth((u - c.rest + OPEN_LEAD) / 0.08) * (1 - smooth((u - c.rest) / 0.25))
+  if (X.reduced) { if (o > 0.01) put(T, '*', c.star[0], c.star[1], 0.95, 0.15 + ROLE_LUM * o, 0, 1) } // (still: only at its card, while it shows)
+  else one(...X.roleStar, (ROLE_LUM * fl) / Math.min(1, (NEAR / ROLE_D) ** 2), 1, 0, true)
+}
+
+// this frame's glyphs, worked out once
+function prep(X, h, u, t) {
+  const F = X.F
+  if (F.s === u && F.t === t && F.h === h) return F
+  F.s = u
+  F.t = t
+  F.h = h
+  for (const b of X.T.buckets.values()) b.n = 0
+  const zc = zcOf(X, u), v = X.reduced ? 0 : (zcOf(X, u + 1e-3) - zcOf(X, u - 1e-3)) / 2e-3, [vx, vy] = vpOf(X, u)
+  // is any of the wall still on screen? (past the throat it is only where the view's slope s > 1 and s^2 - 1 > s zc)
+  const sMax = Math.max(Math.hypot(vx, vy), Math.hypot(X.W - vx, vy), Math.hypot(vx, X.H - vy), Math.hypot(X.W - vx, X.H - vy)) / X.f
+  const walls = !X.reduced && u > TUNNEL[0] && (zc < 0 || sMax * sMax - 1 > sMax * zc)
+  if (walls) drawThroat(X, h, zc, v, vx, vy, t, smooth((u - TUNNEL[0]) / TUNNEL_IN))
+  const a = X.reduced ? smooth((u - SKY_IN[0]) / SKY_IN[1]) : smooth((u - TUNNEL[0]) / TUNNEL_IN)
+  if (a > 0) drawStars(X, u, zc, v, vx, vy, t, a, walls)
+  F.front = render(X.T, 0)
+  return F
+}
+
+// Over everything, v screens of scroll past the photographs, h: the hole as drawn: the throat and the far side's sky,
+// then the card, and its links over it
+export function over(ctx, K, h, v) {
+  const X = make(K)
+  if (X.reduced) { // the hole fades to black
+    ctx.setTransform(X.dpr, 0, 0, X.dpr, 0, 0)
+    ctx.globalCompositeOperation = 'source-over'
+    ctx.globalAlpha = smooth((v - VEIL[0]) / VEIL[1])
+    ctx.fillStyle = '#000'
+    ctx.fillRect(0, 0, X.W, X.H)
+    ctx.globalAlpha = 1
+  }
+  const F = prep(X, h, v, X.reduced ? 0 : now())
+  if (F.front) addLayer(ctx, X.T, X.T.cv, X.T.glows, 1)
+  drawCard(ctx, X, v)
 }
 export const hide = () => place(null)
+
+// ---------------- the card ----------------
+// its corners and its text, typed as its star comes to rest; its links put over their lines once they have typed
+function drawCard(ctx, X, u) {
+  if (u < X.card.rest - OPEN_LEAD - 0.01) return place(null)
+  const { tx: x, tc, dpr, W, H } = X, key = u.toFixed(5)
+  if (key !== X.key) { // it only changes with the scroll, so it is redrawn only then
+    X.key = key
+    x.setTransform(1, 0, 0, 1, 0, 0)
+    x.globalCompositeOperation = 'source-over'
+    x.globalAlpha = 1
+    x.clearRect(0, 0, tc.width, tc.height)
+    x.setTransform(dpr, 0, 0, dpr, 0, 0)
+    x.globalCompositeOperation = 'lighter'
+    x.textAlign = 'center'
+    x.textBaseline = 'middle'
+    x.font = X.font
+    // the corners: they open out from its star to round its text
+    const c = X.card, o = openOf(X, u)
+    if (o >= 0.01) {
+      const e = X.reduced ? 1 : o, [sx, sy] = c.star, [x0, y0, x1, y1] = c.box.map((v, k) => lerp(k % 2 ? sy : sx, v, e))
+      x.fillStyle = `rgba(${CORNER_RGB},${(CORNER_A * o).toFixed(3)})`
+      const cw = X.cw, lh = X.fs * 1.05
+      for (const [cx, cy, ix, iy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) {
+        x.fillText('+', cx, cy)
+        for (let k = 1; k <= ARM; k++) {
+          if (Math.abs(x1 - x0) > 2 * (k + 0.5) * cw) x.fillText('-', cx + ix * k * cw, cy)
+          if (Math.abs(y1 - y0) > 2 * (k + 0.5) * lh && k < ARM) x.fillText('|', cx, cy + iy * k * lh)
+        }
+      }
+    }
+    // the letters
+    for (const T of [0, 1]) {
+      x.font = T ? X.fontT : X.font
+      for (const q of X.slots) {
+        if (q.T !== T) continue
+        const a = u - q.at
+        let ch = q.ch, rgb = q.rgb, al = 1
+        if (X.reduced) al = smooth((u - c.rest + 0.05) / 0.15) // the whole card fades in as its star arrives
+        else if (a < -SCRAMBLE) continue
+        else if (a < 0) { // scrambling in its place, dim, then it locks
+          ch = SCRAMBLE_SET[Math.floor(hash(Math.round(q.k * 1e4), Math.min(SWAPS - 1, Math.floor(((a + SCRAMBLE) / SCRAMBLE) * SWAPS))) * SCRAMBLE_SET.length)]
+          al *= SCRAMBLE_ALPHA * smooth((a + SCRAMBLE) / (0.3 * SCRAMBLE))
+        } else rgb = mix(q.rgb, HOT_RGB, 1 - smooth(a / COOL)) // white hot, cooling
+        if (al < 0.02) continue
+        x.fillStyle = `rgba(${rgb},${Math.min(1, al).toFixed(3)})`
+        x.fillText(ch, q.x, q.y)
+      }
+    }
+    const { gc, gx } = X
+    gx.clearRect(0, 0, gc.width, gc.height)
+    gx.filter = 'blur(3px)'
+    gx.drawImage(tc, 0, 0, gc.width, gc.height)
+    gx.filter = 'none'
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  ctx.globalCompositeOperation = 'source-over'
+  ctx.drawImage(tc, 0, 0, W, H)
+  ctx.globalCompositeOperation = 'lighter'
+  ctx.globalAlpha = GLOW
+  ctx.drawImage(X.gc, 0, 0, W, H)
+  ctx.globalAlpha = 1
+  ctx.globalCompositeOperation = 'source-over'
+  place(X.card.links.map((l) => (X.reduced ? u > X.card.rest + 0.1 : u > l.at + 0.02) ? l : null))
+}
 
 // ---------------- over the canvas ----------------
 // D: made once, kept: each link, a real <a> over its line on the canvas (clear but for a ring while it has keyboard
@@ -352,13 +391,13 @@ let D = null
 function dom() {
   if (D || !ROWS.length) return D
   const el = (tag, cls, attrs = {}, text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; for (const k in attrs) e.setAttribute(k, attrs[k]); e.textContent = text; return e }
-  const away = (r) => (r.url.startsWith('mailto:') ? {} : { target: '_blank', rel: 'noopener' })
+  const out = (r) => (r.url.startsWith('mailto:') ? {} : { target: '_blank', rel: 'noopener' })
   const root = el('div', 'contact')
-  const as = ROWS.map((r) => root.appendChild(el('a', '', { href: r.url, ...away(r) }, `${r.label.toLowerCase()}: ${r.text}`)))
+  const as = ROWS.map((r) => root.appendChild(el('a', '', { href: r.url, ...out(r) }, `${r.label}: ${r.text}`)))
   const list = el('section', 'visually-hidden')
   list.append(el('h2', '', {}, 'Contact'))
   const ul = list.appendChild(el('ul'))
-  for (const r of ROWS) ul.appendChild(el('li')).appendChild(el('a', '', { href: r.url, tabindex: '-1', ...away(r) }, `${r.label.toLowerCase()}: ${r.text}`))
+  for (const r of ROWS) ul.appendChild(el('li')).appendChild(el('a', '', { href: r.url, tabindex: '-1', ...out(r) }, `${r.label}: ${r.text}`))
   document.body.append(root, list)
   return (D = { as, key: '' })
 }
@@ -375,10 +414,10 @@ function place(boxes) {
   })
 }
 
-// (the preview: land just before the way through, once the page is tall enough to)
+// ponytail: preview, /contact lands the page just before the push (once it is tall enough to). Delete once signed off
 function land() {
   const H = document.querySelector('.sky')?.clientHeight || innerHeight, room = document.documentElement.scrollHeight - H - 2 // (Skybackground.jsx: its room, in px)
   if (room < (ROOM + LAND + 1) * H) return requestAnimationFrame(land)
   scrollTo(0, room - (ROOM + LAND) * H)
 }
-if (LOOK === 'contact-a' || LOOK === 'contact-b') requestAnimationFrame(land)
+if (location.pathname.replace(/\/+$/, '').split('/').pop() === 'contact') requestAnimationFrame(land)

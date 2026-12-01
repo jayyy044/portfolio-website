@@ -612,7 +612,7 @@ function putD(T, ch, x, y, heat, lum, wb, wm = 0) {
     if (wm > 0.001) put(T, ch, x, y, heat, l * wm, back, 1)
   }
 }
-const poolOf = (v) => (v < 0.14 ? 0 : v < 0.34 ? 1 : v < 0.58 ? 2 : 3) // brighter = denser glyph, the hole's pools
+export const poolOf = (v) => (v < 0.14 ? 0 : v < 0.34 ? 1 : v < 0.58 ? 2 : 3) // brighter = denser glyph, the hole's pools
 export const DUST = ".,:'`"
 // a stroke along direction (dx, dy): - / | \
 export function stroke(dx, dy) {
@@ -803,7 +803,7 @@ function hide(x, T) {
   x.globalCompositeOperation = 'source-over'
 }
 // a layer's glyphs and glow added onto ctx
-function addLayer(ctx, T, cv, glows, a) {
+export function addLayer(ctx, T, cv, glows, a) {
   ctx.setTransform(T.dpr, 0, 0, T.dpr, 0, 0)
   ctx.globalCompositeOperation = 'lighter'
   ctx.globalAlpha = a
