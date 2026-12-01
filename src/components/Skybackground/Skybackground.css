@@ -182,7 +182,7 @@
 }
 
 /* the contact links (contact.js): real links laid over their lines on the canvas, in the tab order while they show; the
-   text is the canvas's, so these are clear but for an underline when pointed at and a ring with keyboard focus */
+   text is the canvas's, so these are clear but for a ring with keyboard focus */
 .contact {
   position: fixed;
   inset: 0;
@@ -203,11 +203,6 @@
   border-radius: 2px;
   pointer-events: auto;
   -webkit-tap-highlight-color: transparent;
-}
-
-/* an underline in the links' colour (contact.js LINK_RGB) */
-.contact a:hover {
-  box-shadow: inset 0 -1px rgb(150 200 255 / 0.6);
 }
 
 .contact a:focus {

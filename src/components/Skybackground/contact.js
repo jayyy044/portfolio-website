@@ -1,18 +1,20 @@
 // CONTACT: the page's end, through the hole. Past the last photograph (photos.js, in the face-on view sweep.js holds)
 // the camera pushes on into the shadow (the hole grows past the screen, its disk parting round us, its middle coming to
-// the screen's) until the screen is all shadow. Inside, the throat: the hole as a wormhole, its wall the real shape of one
-// (Flamm's paraboloid, r = a + z^2 / 4a, narrowest at the throat, flaring out again past it), drawn in the hole's glyphs,
-// one per letter cell, by tracing each cell's ray to the wall. Light comes up it from the throat, hotter and bluer the
-// nearer the throat (blueshift), in rings that rush past and filaments twisted round the way the hole turns (frame
-// dragging); where a ray just grazes the wall the light piles up into a bright rim round the throat, like the photon
-// ring. Through the throat a small round window shows the far side's sky, growing as we fall. Past it the wall flares
-// away off the screen's edges and the camera coasts to rest in a quiet new starfield (the stars we saw through the
-// window: their streaks shorten to points as it slows), the view turned a little to one side to leave room. One star is
-// ahead of us: as the camera comes to rest it comes to rest beside us, a viewfinder's corners open round it and the
-// contact card types out next to it (each letter scrambles in its place, locks white hot, cools); its links are real
-// ones over it (src/contact.json). A pure function of the scroll and the clock (the clock only turns and twinkles
-// things): scrolling back rewinds it. Reduced motion: no push and no throat; the hole fades to black, the new sky fades
-// in, still, and the card fades in. (The experience section's spike, dive.js, ported to start from the face-on view)
+// the screen's) until the screen is all shadow; as it gathers speed the light round it smears into streaks along the way
+// we fall, each as long as the light moves across the screen in one exposure (it all moves straight out from the middle
+// as we close in), longer, brighter and bluer the faster we go. Inside, the throat: the hole as a wormhole, its wall the
+// real shape of one (Flamm's paraboloid, r = a + z^2 / 4a, narrowest at the throat, flaring out again past it), drawn in
+// the hole's glyphs, one per letter cell, by tracing each cell's ray to the wall. Light comes up it from the throat,
+// hotter and bluer the nearer the throat (blueshift), in rings that rush past and filaments twisted round the way the hole
+// turns (frame dragging); where a ray just grazes the wall the light piles up into a bright rim round the throat, like the
+// photon ring. Through the throat a small round window shows the far side's stars, growing as we fall. Out of it we are
+// flung on through them: the nearest rush at us from the middle and past, streaking out, as we slow to rest among the
+// rest, their streaks shortening to points. One star is just ahead: as we come to rest a viewfinder's corners open from
+// it, in the middle of the screen, and the contact card types out in them (each letter scrambles in its place, locks
+// white hot, cools); its links are real ones over it (src/contact.json). A pure function of the scroll and the clock (the
+// clock only turns and twinkles things): scrolling back rewinds it. Reduced motion: no push, no streaks, no throat; the
+// hole fades to black, the new sky fades in, still, and the card fades in. (The experience section's spike, dive.js,
+// ported to start from the face-on view)
 import { smooth, POOLS } from './blackhole'
 import { hash, bigger } from './name'
 import { put, render, addLayer, canvas, glowsOf, stroke, poolOf } from './asteroid'
@@ -21,20 +23,30 @@ import LINKS from '../../contact.json'
 // ---------- the beats, in screens of scroll after the photographs ----------
 const DIVE = [0.05, 0.85] // the camera pushes into the shadow: from, over
 const AIM_FIRST = 0.55 // the hole's middle comes to the screen's in this share of that, while the push builds
-const TUNNEL = [0.25, 1.95] // it falls down the throat and out the far side, coming to rest at the end: from, over
-const TUNNEL_IN = 0.3 // the throat's light fades in over this, from TUNNEL's start
-const TURN = [1.35, 0.8] // on the far side the view turns aside, making room for the card: from, over
+const TUNNEL = 0.25 // it starts falling down the throat here (inside the shadow, while the push goes on),
+const THROAT = 1.3 // and comes out of it this much later,
+const FLY = 0.6 // then is flung on through the stars and slows to rest over this
+const TUNNEL_IN = 0.3 // the throat's light fades in over this, from TUNNEL
+const CARD_AT = 0.5 // the card's star comes to rest this far through FLY (the stars still slowing round it)
 const OPEN_LEAD = 0.14, OPEN = 0.14 // the card's corners open this long before its star comes to rest, over this
 const TYPE = 0.3 // the card types out over this, from when its star comes to rest
-const END_HOLD = 0.4 // then it holds this long, and the page ends
-const REST0 = TUNNEL[0] + TUNNEL[1] // its star comes to rest as the fall ends
+const END_HOLD = 0.35 // then it holds this long, and the page ends
+const EXIT_AT = TUNNEL + THROAT, REST0 = EXIT_AT + CARD_AT * FLY
 export const ROOM = REST0 + TYPE + END_HOLD // screens of scroll this section adds (sweep.js)
 const LAND = 0.15 // the preview (/contact) lands this many screens of scroll before the push
+// ---------- the streaks, as we are sucked in ----------
+const STREAKS = 420 // how many (on a 1700 px diagonal screen; fewer on smaller ones), each light round the hole smeared by our fall
+const REACH = 3.2 // they start from the ring (the shadow's edge) out to this many of the hole's radii
+const EXPOSURE = 0.16 // how long each is: how far its light moves in this many screens of scroll (longer = more smeared)
+const STREAK_LONG = 0.22 // but no longer than this, in screen diagonals
+const STREAK_LUM = 1.15 // how bright they are at the fastest
+const STREAK_BLUE = 0.9 // the share of them gone blue at the fastest (the light ahead blueshifted; slow, they are the hole's own colours)
+const STREAK_DIM = 0.3 // the disk dims this much behind them at the fastest, so they read
+const SOFT = 1.4 // they build up gently: their brightness goes as our speed to this power
 // ---------- the push into the shadow ----------
 const COVER = 1.15 // it stops once the shadow is this much bigger than it needs to be to cover the screen
 // ---------- the throat (lengths in throat radii) ----------
 const FROM_Z = -30 // where the fall starts, before the throat (negative): further = a smaller window and a longer funnel
-const TO_Z = 6 // where it comes to rest, past it
 const FOCAL = 0.8 // the camera's focal length, in half screen diagonals: smaller = a wider view (the wall stays in view longer past the throat)
 const GLOW_FALL = 2.6 // the light up the wall falls off over about this far from the throat
 const RIM = 1.6, RIM_W = 0.55 // the bright rim where the rays graze the wall round the throat: how much brighter, and how tight
@@ -49,35 +61,38 @@ const BLUE_SHIFT = 0.75, BLUE_FALL = 1.8 // how much of the light near the throa
 const WALL_LUM = 1.05 // how bright it all is
 const FLOOR = 0.07 // glyphs dimmer than this are left out
 // ---------- the far side's sky ----------
-const STARS = 1800 // how many stars (on a 1700 px diagonal screen; fewer on smaller ones) (dive.js had 900: with NEAR 3.5 that lit one star at rest)
-const DEPTH = [2, 70] // they lie this far past the throat, from, to
+const STARS = 1800 // how many stars round where we come to rest (on a 1700 px diagonal screen; fewer on smaller ones) (dive.js had 900: with NEAR 3.5 that lit one star at rest)
+const DEPTH = [0, 68] // they lie this far past a point 4 throat radii behind where we come to rest, from, to
+const RUSH = 320 // and how many between the throat and there, close round the way we go, to rush past us
+const RUSH_SPAN = 2.2 // how far off the way we go they lie, at most, in throat radii (lower = closer: they streak out from nearer the middle)
+const EXIT_Z = 1.5 // where we leave the throat behind (its wall is off the screen by then), in throat radii past it
+const FLY_SPEED = 30 // how fast we are flung on through the stars at the most, in throat radii a screen of scroll
+const FLY_RAMP = 0.08 // up to that over this, out of the throat
 const NEAR = 25 // a star at this distance is at full brightness; further ones dim as the square of the distance (higher = more of them show)
 const STAR_FAR = 0.8 // the farthest share of them fades in as they come nearer
 const STAR_MIN = 0.12 // the faintest a star is drawn at
 const WARM_STARS = 0.18 // the share of them in the hole's warm colours (the rest blue-white)
 const STREAK = 0.05, STREAK_MAX = 0.3 // their streaks while the camera moves: how long (screens of scroll of travel), and the most, in screen diagonals
 const TWINKLE = 0.18 // how much they twinkle
-const VP = [0.68, 0.44], VP_TALL = [0.5, 0.25] // where the view's centre turns to, in screen widths and heights from the top left ([wide, tall], blended by showcase.js's tw)
 // ---------- the card's star and the card ----------
 const ROLE_D = 5 // its star comes to rest this far away
 const ROLE_LUM = 1.1 // how bright it is at rest
 const FLARE = 0.6 // how much brighter it flares as the card opens, then settles
-const CARD_X = [0.1, 0.09], CARD_RIGHT = [0.56, 0.91] // the card's left edge and the furthest right it reaches, in screen widths ([wide, tall])
-const CARD_Y = [0.5, 0.64] // its middle, in heights of the short viewport from the top
+const CARD_FIT = 0.86 // the card, in the middle of the screen, is at most this much of its width across
 const FONT_MIN = 14, FONT_MAX = 22 // its size, px: as big as fits, up to a FONT_W-th of the screen's width or a FONT_H-th of its height
-const FONT_W = [62, 25], FONT_H = [40, 52] // ([wide, tall])
-const FONT_FIT = 10 // but smaller, down to this, where its longest line wouldn't fit across
-const TITLE = 1.5 // the heading's size, against the rest
+const FONT_W = [62, 25], FONT_H = [40, 52] // ([wide, tall], blended by showcase.js's tw)
+const FONT_FIT = 10 // but smaller, down to this, where its longest line wouldn't fit CARD_FIT across
+const TITLE = 1.7 // the title's size ("contact"), against the rest
 const LINE_GAP = 1.55 // line height, in font sizes
 const LINK_GAP = 1.35 // from one link to the next, in lines (each link's box is this tall)
 const DESC_GAP = 0.6 // extra room above the links, in lines
 const COL_GAP = 3 // characters between a link's name and where it goes
 const PAD = 1.4 // the corners stand this far off the text, in font sizes
 const ARM = 2 // how long their arms are, in characters
-const KICKER = 'contact', HEADING = 'Say hello' // its top line (by its star) and its heading
+const KICKER = 'contact' // its title (its star is the cell before it)
 const CORNER_RGB = [150, 170, 205], CORNER_A = 0.7 // the corners' colour and brightness
-const KICK_RGB = [255, 177, 90], TITLE_RGB = [244, 240, 248], NAME_RGB = [128, 132, 150], LINK_RGB = [150, 200, 255] // the top line (the
-// about-me's kicker colour), the heading, a link's name, where it goes (the projects' link blue)
+const KICK_RGB = [255, 177, 90], NAME_RGB = [128, 132, 150], LINK_RGB = [150, 200, 255] // the title (the about-me's kicker
+// colour), a link's name, where it goes (the projects' link blue)
 const HOT_RGB = [255, 250, 242] // a letter as it locks, white hot
 const SCRAMBLE = 0.025, SWAPS = 3, SCRAMBLE_ALPHA = 0.4, SCRAMBLE_SET = 'acemnorsuvxz' // before a letter locks it scrambles in its place: screens of scroll, glyphs, brightness
 const COOL = 0.1 // screens of scroll a locked letter takes to cool to its colour
@@ -86,6 +101,7 @@ const CLEAR = 1.2 // the stars part round the open card: this far past its corne
 // ---------- reduced motion ----------
 const VEIL = [0.05, 0.5] // the hole fades to black: from, over
 const SKY_IN = [0.45, 0.4] // then the new sky fades in
+const REDUCED_REST = 0.9 // and the card fades in from here
 
 const MONO = '"JetBrains Mono", Menlo, Consolas, monospace'
 const c01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x)
@@ -107,30 +123,37 @@ function make(K) {
   X = { K, W, H, dpr, A: art, reduced, F: { s: NaN }, key: '', tc, tx, gc, gx }
   X.T = { A: art, buckets: new Map(), cv, x, glows: glowsOf(W, H), dpr, W, H, knock: null } // the glyph layer (asteroid.js put, render)
 
-  // the throat
+  // the throat, and the way on past it: through the throat (from FROM_Z to EXIT_Z, easing in), then flung on, up to
+  // FLY_SPEED and slowing to rest, as a table of how far past EXIT_Z we are through FLY
   X.f = (FOCAL * Math.hypot(W, H)) / 2
   X.th0 = Math.atan(FROM_Z / 2)
-  X.th1 = Math.atan(TO_Z / 2)
-  X.vp = [bl([VP[0], VP_TALL[0]]) * W, bl([VP[1], VP_TALL[1]]) * Hs]
+  X.thX = Math.atan(EXIT_Z / 2)
+  const out = (2 * (1 + (EXIT_Z / 2) ** 2) * (X.thX - X.th0)) / THROAT // (our speed out of the throat)
+  X.fly = new Float64Array(FLY_N + 1)
+  for (let i = 1; i <= FLY_N; i++) { const w = ((i - 0.5) / FLY_N) * FLY; X.fly[i] = X.fly[i - 1] + (lerp(out, FLY_SPEED, smooth(w / FLY_RAMP)) * (1 - smooth(w / FLY)) ** 2 * FLY) / FLY_N }
+  X.zRest = EXIT_Z + X.fly[FLY_N]
 
-  // the far side's stars, scattered through a cone round the way we go, as many at each distance as cover the screen there
-  const n = Math.round(STARS * Math.min(1.2, Math.max(0.45, Math.hypot(W, H) / 1700))), apex = TO_Z - 4
-  const lo = (DEPTH[0] - apex) ** 3, hi = (DEPTH[1] - apex) ** 3
+  // the far side's stars: round where we come to rest, scattered through a cone as many at each distance as cover the
+  // screen there; and between the throat and there, close round the way we go, the ones we rush past
+  const sc = Math.min(1.2, Math.max(0.45, Math.hypot(W, H) / 1700)), nc = Math.round(STARS * sc), n = nc + Math.round(RUSH * sc), apex = X.zRest - 4
+  const lo = DEPTH[0] ** 3, hi = DEPTH[1] ** 3
   X.st = { n, x: new Float32Array(n), y: new Float32Array(n), z: new Float32Array(n), m: new Float32Array(n), warm: new Uint8Array(n), ph: new Float32Array(n) }
   for (let k = 0; k < n; k++) {
-    const z = apex + Math.cbrt(lo + hash(k, 1) * (hi - lo)), span = 1.7 * (z - apex)
+    const cone = k < nc, z = cone ? apex + Math.cbrt(lo + hash(k, 1) * (hi - lo)) : lerp(EXIT_Z + 0.5, X.zRest + 1, hash(k, 1)), span = cone ? 1.7 * (z - apex) : RUSH_SPAN
     X.st.z[k] = z
     X.st.x[k] = (2 * hash(k, 2) - 1) * span
     X.st.y[k] = (2 * hash(k, 3) - 1) * span
-    X.st.m[k] = 0.35 + 0.65 * hash(k, 4) ** 3 // mostly faint
+    X.st.m[k] = cone ? 0.35 + 0.65 * hash(k, 4) ** 3 : 0.5 + 0.5 * hash(k, 4) ** 2 // mostly faint (the near ones a little brighter)
     X.st.warm[k] = hash(k, 5) < WARM_STARS ? 1 : 0
     X.st.ph[k] = hash(k, 6) * 6.283
   }
+  // the streaks round the hole: each an angle round it and how far out, in its radii
+  X.sk = Array.from({ length: Math.round(STREAKS * sc) }, (_, k) => ({ a: 6.2832 * hash(k, 11), g: 0.98 + (REACH - 0.98) * hash(k, 12) ** 1.6, m: 0.35 + 0.65 * hash(k, 13), blue: hash(k, 14) }))
 
-  // the card: its top line, its heading, then a line a link (its name, then where it goes)
-  const left = bl(CARD_X) * W, right = bl(CARD_RIGHT) * W, nameW = Math.max(0, ...ROWS.map((r) => r.label.length)) + COL_GAP
-  const longest = Math.max(KICKER.length + 2, HEADING.length * TITLE, ...ROWS.map((r) => nameW + r.text.length)) // (in characters of the body's size)
-  const fs = Math.round(Math.max(FONT_FIT, Math.min(Math.max(FONT_MIN, Math.min(FONT_MAX * bigger(W, H), W / bl(FONT_W), H / bl(FONT_H))), (right - left) / (0.6 * longest)))) // (JetBrains Mono: 0.6 of its size across)
+  // the card: its title, then a line a link (its name, then where it goes)
+  const nameW = Math.max(0, ...ROWS.map((r) => r.label.length)) + COL_GAP
+  const longest = Math.max((KICKER.length + 2) * TITLE, ...ROWS.map((r) => nameW + r.text.length)) // (in characters of the body's size)
+  const fs = Math.round(Math.max(FONT_FIT, Math.min(Math.max(FONT_MIN, Math.min(FONT_MAX * bigger(W, H), W / bl(FONT_W), H / bl(FONT_H))), (CARD_FIT * W) / (0.6 * longest)))) // (JetBrains Mono: 0.6 of its size across)
   const ft = Math.round(fs * TITLE)
   X.font = `500 ${fs}px ${MONO}`
   X.fontT = `500 ${ft}px ${MONO}`
@@ -139,50 +162,56 @@ function make(K) {
   tx.font = X.fontT
   const cwT = tx.measureText('M').width, lh = fs * LINE_GAP, lhT = ft * 1.3
   const rows = [], add = (str, rgb, T, y, c0 = 0, link = -1) => rows.push({ str, rgb, T, y, c0, link })
-  let y = lh / 2
-  add(KICKER, KICK_RGB, 0, y, 2) // (its star is the first cell of this line)
-  y += lh * 0.5 + lhT * 0.62
-  add(HEADING, TITLE_RGB, 1, y)
-  y += lhT * 0.62 + lh * (0.5 + DESC_GAP)
+  let y = lhT / 2
+  add(KICKER, KICK_RGB, 1, y, 2) // (its star is the first cell of this line)
+  y += lhT / 2 + lh * (0.5 + DESC_GAP)
   ROWS.forEach((r, i) => {
     add(r.label, NAME_RGB, 0, y + i * lh * LINK_GAP, 0, i)
     add(r.text, LINK_RGB, 0, y + i * lh * LINK_GAP, nameW, i)
   })
-  const h = rows.at(-1).y + lh / 2, top = bl(CARD_Y) * Hs - h / 2
-  let wMax = 0
+  const h = rows.at(-1).y + lh / 2, top = Hs / 2 - h / 2, wMax = Math.max(...rows.map((row) => (row.c0 + row.str.length) * (row.T ? cwT : cw))), left = W / 2 - wMax / 2 // (in the middle)
+  const rest = reduced ? REDUCED_REST : REST0
   X.slots = []
   rows.forEach((row) => {
     const w = row.T ? cwT : cw
-    wMax = Math.max(wMax, (row.c0 + row.str.length) * w)
     ;[...row.str].forEach((ch, c) => ch !== ' ' && X.slots.push({ ch, T: row.T, rgb: row.rgb, x: snap(left + (row.c0 + c + 0.5) * w), y: snap(top + row.y), link: row.link }))
   })
   X.slots.forEach((q, k) => {
     q.k = k / Math.max(1, X.slots.length - 1)
-    q.at = REST0 - 0.03 + TYPE * (0.05 + 0.95 * q.k) // in reading order
+    q.at = rest - 0.03 + TYPE * (0.05 + 0.95 * q.k) // in reading order
   })
   const pad = PAD * fs
   X.card = {
-    rest: REST0,
-    star: [left + 0.5 * cw, top + lh / 2], // where its star comes to rest: the first cell of its top line
+    rest,
+    star: [left + 0.5 * cwT, top + lhT / 2], // where its star comes to rest: the first cell of its title line
     box: [left - pad, top - pad * 0.8, left + wMax + pad, top + h + pad * 0.8],
     // each link's box over its line, and when its last letter locks
     links: ROWS.map((r, i) => ({ x0: left - 0.3 * cw, x1: left + (nameW + r.text.length + 0.3) * cw, y0: top + y + i * lh * LINK_GAP - (lh * LINK_GAP) / 2, y1: top + y + i * lh * LINK_GAP + (lh * LINK_GAP) / 2, at: Math.max(...X.slots.filter((q) => q.link === i).map((q) => q.at)) })),
   }
   Object.assign(X, { fs, cw })
   // its star: as far ahead as puts it at its place on screen when the camera comes to rest
-  X.roleStar = [((X.card.star[0] - X.vp[0]) * ROLE_D) / X.f, ((X.card.star[1] - X.vp[1]) * ROLE_D) / X.f, TO_Z + ROLE_D]
+  X.roleStar = [((X.card.star[0] - W / 2) * ROLE_D) / X.f, ((X.card.star[1] - H / 2) * ROLE_D) / X.f, X.zRest + ROLE_D]
   return X
 }
 
 // ---------------- the camera ----------------
-// where the camera is down the throat at u (screens of scroll after the photographs), in throat radii: it falls through
-// at an even pace as it sees it (each wall ring takes as long to pass), easing in and out
-const zcOf = (X, u) => (X.reduced ? TO_Z : 2 * Math.tan(lerp(X.th0, X.th1, smoother((u - TUNNEL[0]) / TUNNEL[1]))))
-// the view's centre on screen: the middle of the screen down the throat, turned aside past it
-function vpOf(X, u) {
-  const e = X.reduced ? 1 : smoother((u - TURN[0]) / TURN[1])
-  return [lerp(X.W / 2, X.vp[0], e), lerp(X.H / 2, X.vp[1], e)]
+const FLY_N = 256 // (the table's steps)
+// where the camera is at u (screens of scroll after the photographs), in throat radii along the way we go (the throat at
+// 0): down the throat at an even pace as it sees it (each wall ring takes as long to pass), easing in; then flung on
+// through the stars and slowing to rest (make()'s table)
+function zcOf(X, u) {
+  if (X.reduced) return X.zRest
+  if (u < EXIT_AT) { const q = c01((u - TUNNEL) / THROAT); return 2 * Math.tan(lerp(X.th0, X.thX, q * q * (2 - q))) }
+  const w = (Math.min(FLY, u - EXIT_AT) / FLY) * FLY_N, i = Math.min(FLY_N - 1, Math.floor(w))
+  return EXIT_Z + lerp(X.fly[i], X.fly[i + 1], w - i)
 }
+// how fast the push is closing in, d ln(the hole's size) / d scroll, at p (0..1 through DIVE), against its fastest
+const pushRate = (p) => { const x = c01(p), s = smoother(x); return s > 0 ? 1.6 * s ** 0.6 * 30 * x * x * (1 - x) ** 2 : 0 }
+let PUSH_MAX = 0
+for (let i = 1; i < 400; i++) PUSH_MAX = Math.max(PUSH_MAX, pushRate(i / 400))
+
+// the shadow's radius once the push is done: as covers the screen round its middle, with COVER to spare
+const bigOf = (K) => (COVER * Math.hypot(K.W / 2, K.H / 2)) / 0.95
 
 // The hole, v screens of scroll past the photographs, from where the end view (h: { x, y, R }) has it: it grows past the
 // screen till the shadow covers it with COVER to spare, its middle coming to the screen's, and stays so. Reduced motion:
@@ -190,7 +219,7 @@ function vpOf(X, u) {
 export function hole(K, h, v) {
   const p = (v - DIVE[0]) / DIVE[1]
   if (K.reduced || p <= 0) return h
-  const big = (COVER * Math.hypot(K.W / 2, K.H / 2)) / 0.95, a = smoother(p / AIM_FIRST)
+  const big = bigOf(K), a = smoother(p / AIM_FIRST)
   return { x: lerp(h.x, K.W / 2, a), y: lerp(h.y, K.H / 2, a), R: h.R * Math.max(1, big / h.R) ** (smoother(p) ** 1.6) }
 }
 
@@ -230,6 +259,27 @@ function drawThroat(X, h, zc, v, vx, vy, t, a) {
       const heat = Math.min(1, 0.12 + 0.95 * Math.exp(-az / (1.4 * GLOW_FALL)) * Math.min(1.4, I))
       const blue = hash(i + 77, j + 1201) < BLUE_SHIFT * Math.exp(-az / BLUE_FALL) + (z > 0 ? 0.35 : 0) ? 0 : 1 // blueshifted near the throat
       put(T, ch, px, py, heat, Math.min(1.25, 0.2 + 0.85 * I), 0, blue)
+    }
+  }
+}
+
+// ---------------- the streaks ----------------
+// As the push closes in, everything round the hole moves straight out from its middle, faster the further out (the hole,
+// and all of it with it, grows at k = d ln R / d scroll): each light round it smears back toward the middle, as far as
+// it moves in EXPOSURE of scroll, a line of strokes fading back from it. h: the hole as drawn; e: our speed, against the
+// fastest (the faster, the brighter and the bluer)
+function drawStreaks(X, h, k, e) {
+  const { T, W, H } = X, { CH } = X.A, diag = Math.hypot(W, H), b = STREAK_LUM * e ** SOFT
+  if (b < STAR_MIN) return
+  for (const q of X.sk) {
+    const r = q.g * h.R, ux = Math.cos(q.a), uy = Math.sin(q.a), px = h.cx + ux * r, py = h.cy + uy * r
+    const len = Math.min(STREAK_LONG * diag, r * k * EXPOSURE), n = Math.floor(len / (0.8 * CH)), tx = px - ux * len, ty = py - uy * len
+    if (n < 1 || Math.max(px, tx) < -CH || Math.min(px, tx) > W + CH || Math.max(py, ty) < -CH || Math.min(py, ty) > H + CH) continue
+    const warm = q.blue < STREAK_BLUE * e ? 0 : 1, ch = stroke(ux, uy), lum = b * q.m
+    for (let i = 0; i <= n; i++) {
+      const l = lum * (1 - i / (n + 1)), x = px - ux * i * 0.8 * CH, y = py - uy * i * 0.8 * CH
+      if (l < STAR_MIN) break
+      if (x > -CH && x < W + CH && y > -CH && y < H + CH) put(T, ch, x, y, warm ? 0.45 + 0.45 * l : 0.5 + 0.45 * l, 0.15 + 0.85 * l, 0, warm)
     }
   }
 }
@@ -283,37 +333,39 @@ function drawStars(X, u, zc, v, vx, vy, t, a, walls) {
 }
 
 // this frame's glyphs, worked out once
-function prep(X, h, u, t) {
+function prep(X, h, u, t, E) {
   const F = X.F
   if (F.s === u && F.t === t && F.h === h) return F
   F.s = u
   F.t = t
   F.h = h
   for (const b of X.T.buckets.values()) b.n = 0
-  const zc = zcOf(X, u), v = X.reduced ? 0 : (zcOf(X, u + 1e-3) - zcOf(X, u - 1e-3)) / 2e-3, [vx, vy] = vpOf(X, u)
+  const zc = zcOf(X, u), v = X.reduced ? 0 : (zcOf(X, u + 1e-3) - zcOf(X, u - 1e-3)) / 2e-3, vx = X.W / 2, vy = X.H / 2
   // is any of the wall still on screen? (past the throat it is only where the view's slope s > 1 and s^2 - 1 > s zc)
   const sMax = Math.max(Math.hypot(vx, vy), Math.hypot(X.W - vx, vy), Math.hypot(vx, X.H - vy), Math.hypot(X.W - vx, X.H - vy)) / X.f
-  const walls = !X.reduced && u > TUNNEL[0] && (zc < 0 || sMax * sMax - 1 > sMax * zc)
-  if (walls) drawThroat(X, h, zc, v, vx, vy, t, smooth((u - TUNNEL[0]) / TUNNEL_IN))
-  const a = X.reduced ? smooth((u - SKY_IN[0]) / SKY_IN[1]) : smooth((u - TUNNEL[0]) / TUNNEL_IN)
+  const walls = !X.reduced && u > TUNNEL && (zc < 0 || sMax * sMax - 1 > sMax * zc)
+  const p = (u - DIVE[0]) / DIVE[1], e = X.reduced ? 0 : pushRate(p) / PUSH_MAX
+  if (e > 0) drawStreaks(X, h, (Math.log(Math.max(1, bigOf(X.K) / E.R)) * pushRate(p)) / DIVE[1], e)
+  if (walls) drawThroat(X, h, zc, v, vx, vy, t, smooth((u - TUNNEL) / TUNNEL_IN))
+  const a = X.reduced ? smooth((u - SKY_IN[0]) / SKY_IN[1]) : smooth((u - TUNNEL) / TUNNEL_IN)
   if (a > 0) drawStars(X, u, zc, v, vx, vy, t, a, walls)
   F.front = render(X.T, 0)
   return F
 }
 
-// Over everything, v screens of scroll past the photographs, h: the hole as drawn: the throat and the far side's sky,
-// then the card, and its links over it
-export function over(ctx, K, h, v) {
-  const X = make(K)
-  if (X.reduced) { // the hole fades to black
+// Over everything, v screens of scroll past the photographs, h: the hole as drawn (E: as the end view had it): the
+// streaks, the throat and the far side's sky, then the card, and its links over it
+export function over(ctx, K, h, v, E) {
+  const X = make(K), dark = X.reduced ? smooth((v - VEIL[0]) / VEIL[1]) : STREAK_DIM * (pushRate((v - DIVE[0]) / DIVE[1]) / PUSH_MAX) ** SOFT // (reduced: the hole fades to black; else it dims behind the streaks)
+  if (dark > 0.002) {
     ctx.setTransform(X.dpr, 0, 0, X.dpr, 0, 0)
     ctx.globalCompositeOperation = 'source-over'
-    ctx.globalAlpha = smooth((v - VEIL[0]) / VEIL[1])
+    ctx.globalAlpha = dark
     ctx.fillStyle = '#000'
     ctx.fillRect(0, 0, X.W, X.H)
     ctx.globalAlpha = 1
   }
-  const F = prep(X, h, v, X.reduced ? 0 : now())
+  const F = prep(X, h, v, X.reduced ? 0 : now(), E)
   if (F.front) addLayer(ctx, X.T, X.T.cv, X.T.glows, 1)
   drawCard(ctx, X, v)
 }
@@ -394,6 +446,7 @@ function dom() {
   const out = (r) => (r.url.startsWith('mailto:') ? {} : { target: '_blank', rel: 'noopener' })
   const root = el('div', 'contact')
   const as = ROWS.map((r) => root.appendChild(el('a', '', { href: r.url, ...out(r) }, `${r.label}: ${r.text}`)))
+  for (const a of as) a.addEventListener('click', () => a.blur()) // (so coming back from the tab it opened doesn't ring it: keyboard focus still does)
   const list = el('section', 'visually-hidden')
   list.append(el('h2', '', {}, 'Contact'))
   const ul = list.appendChild(el('ul'))
