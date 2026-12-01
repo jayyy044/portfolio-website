@@ -1,14 +1,12 @@
-// The projects section's pictures and cards (showcase.js). Each project's picture lies straight behind the hole, so the hole
-// bends it into an Einstein ring of glyphs, in the picture's own colours, round its shadow, just where the star sky's own
-// ring is (glyphs.js ringOf). Scrolling, the picture slides out sideways in the plane behind the hole: the ring breaks
-// into a bright arc and, across the hole, a faint counter-image; the arc straightens and grows into a flat picture beside
-// the hole as the hole moves to its side of the layout, and the project's card types in beside it; lying flat, its glyphs
-// resolve into the real picture, the far side from the hole first (glyphs.js drawReal), and back before it goes. Then it slides back
-// behind the hole, into the ring, and the next project's ring takes over; after the last, the ring narrows to nothing.
-// Reduced motion: nothing slides; the ring fades out as the flat picture fades in. Wide screens: the hole on the left, the
-// picture and its card on the right; tall ones: the hole at the top, the picture in the middle, its card below
+// The projects section's layout (create, for sweep.js), and how a picture comes out from behind the hole (behind). A
+// picture straight behind the hole is bent by it into an Einstein ring of glyphs, in the picture's own colours, round
+// its shadow, just where the star sky's own ring is (glyphs.js ringOf); coming out, in the plane behind the hole, its
+// ring breaks into a bright arc and, across the hole, a faint counter-image, and the arc straightens and grows into the
+// flat picture, lying where create() puts it, as the hole moves to its place beside it. create(): wide screens, the hole
+// on the left, the picture and its card on the right; tall ones, the hole at the top, the picture in the middle, its card
+// below (sweep.js mirrors this for every other project)
 import { PROJECTS } from './projects'
-import { PIC_ASPECT, layCard, cardHeight, cardDrawn, drawLens, drawReal, drawCards, TYPE, TIPS } from './glyphs'
+import { PIC_ASPECT, layCard, cardHeight, cardDrawn, TIPS } from './glyphs'
 
 // ---------- where things go once a picture lies flat: [wide screens, tall ones], blended by showcase.js's tw ----------
 const SIDE_X = [0.12, 0.5], SIDE_Y = [0.5, 0.17] // the hole beside it: screen widths, screen heights from the top left
@@ -48,7 +46,6 @@ const SQUEEZE_PIC_MIN = [0.8, 1] // and that down to nothing
 // picture never grows so big that its card as drawn (glyphs.js cardDrawn) ends within FIT_EDGE of that height of the bottom)
 const FIT_MARGIN = 0.02, FIT_EASE = 0.1, FIT_SHORT = 0.05, FIT_EDGE = 0.005
 // ---------- the ring ----------
-const RING_IN = 0.4 // it fades in over this much of the first's coming in (showcase.js beatAt g)
 const RING_SRC = 0.55 // the picture behind the hole: its half width, in Einstein radii (its height from glyphs.js PIC_ASPECT)
 // (but less on screens too short or narrow for its ring, so the ring keeps EDGE inside the screen: very wide, low ones)
 // ---------- coming out from behind the hole: when each part of it happens, [from, to] as fractions of the way ----------
@@ -58,8 +55,6 @@ const MOVE = [0, 1] // the hole moves to its side (from the start, so the arc ha
 // with a faint counter-image across the hole
 const GROW = [0.2, 1] // growing to its size there (from early on, so the arc is thick enough to see past the hole's light)
 const FLAT = [0.6, 1] // as the bending lets go, so it lies flat
-const GLYPHS_OUT = 0.85 // resolving into the real picture (showcase.js beatAt u), its glyphs go from this much of the way on, so none peek round its edges once it has
-const CARD_LEAD = 0.05 // a card is drawn from this many screens of scroll before its first letter types (its first letter's scramble: glyphs.js SCRAMBLE)
 
 const smooth = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x) }
 const ease = (k, [a, b]) => smooth((k - a) / (b - a))
@@ -96,51 +91,25 @@ function lay(K, z, w) {
   const ph = Math.max(pmin, Math.min(PIC_MAX * bh, most - w * Math.max(0, most - room + gap), bw / PIC_ASPECT, edge - gap)), pw = ph * PIC_ASPECT // (as big as fits, its card under it)
   const mid = (bh - ph - gap - ch) / 2, left = x0 + (bw - Math.max(pw, colW)) / 2, top = y0 + Math.max(0, Math.min(edge - ph - gap, mid - w * Math.max(0, mid - (room - ph - gap))))
   const fit = room - pmin - gap
-  return { side, fs, colW, pic: { x: left, y: top, w: pw, h: ph }, card: { x: left, y: top + ph + gap }, fit, margin: Math.min(bw - cmin, fit), spare: room - rows - gap, roomBox: [x0, y0, x1, y1] } // (PREVIEW: roomBox, for sweep.js)
+  return { side, fs, colW, pic: { x: left, y: top, w: pw, h: ph }, card: { x: left, y: top + ph + gap }, fit, margin: Math.min(bw - cmin, fit), spare: room - rows - gap, roomBox: [x0, y0, x1, y1] }
 }
-function create(K) {
+export function create(K) {
   const L0 = lay(K, 0, 0), w = lerp(smooth(1 - L0.spare / (FIT_EASE * K.Hs)), 1, smooth(-L0.fit / (FIT_SHORT * K.Hs)))
   let lo = 0, hi = L0.margin < 0 ? 1 : 0 // (squeezed as little as fits: everything in lay() gives way as z grows, so halving the way finds it)
   if (hi) for (let n = 0; n < 30; n++) { const z = (lo + hi) / 2; if (lay(K, z, w).margin < 0) lo = z; else hi = z }
   const L = lay(K, hi, w)
   const cards = PROJECTS.map((p) => layCard(p, L.colW, Math.round(L.fs), K.text.tx))
-  return { K, side: L.side, cards, pic: L.pic, card: L.card, roomBox: L.roomBox, colW: L.colW, fs: L.fs } // (PREVIEW: roomBox (the room's x0, y0, x1, y1), colW, fs: for sweep.js)
+  return { K, side: L.side, cards, pic: L.pic, card: L.card, roomBox: L.roomBox, colW: L.colW, fs: L.fs } // (roomBox: the room's x0, y0, x1, y1; colW, fs: its cards' column and text size. sweep.js mirrors the room)
 }
 
-// the hole, b (showcase.js beatAt) of the way: from where the experience section left it (h0) to its side
-function hole(V, b, h0) {
-  const m = ease(b.k, MOVE), s = V.side
-  return { x: lerp(h0.x, s.x, m), y: lerp(h0.y, s.y, m), R: h0.R * (s.R / h0.R) ** m }
-}
-
-// the picture behind the hole h, k of the way out from behind it, g of its size there: its middle (from the hole's
-// centre), its half size and the bending (glyphs.js drawLens)
-export function behind(V, h, k, g) { // (PREVIEW: exported for sweep.js)
+// the picture behind the hole h, k of the way out from behind it, g of its size there (V: create()'s, or sweep.js's
+// mirror of it: its pic, and side, where the hole is once it lies flat): its middle (from the hole's centre), its half
+// size and the bending (glyphs.js drawLens)
+export function behind(V, h, k, g) {
   // (tE: its Einstein radius, but no further out than keeps its ring inside the screen, as on very wide, short screens, W/H past ~4)
-  const { K } = V, tE = Math.min(K.ring * h.R, Math.max(1.1 * h.R, (Math.min(h.cx, K.W - h.cx, h.cy, K.H - h.cy) - EDGE * K.W) / 1.05)), P = V.pic, gr = ease(k, GROW), m = ease(k, MOVE) // (m: as far as the hole has moved, hole())
+  const { K } = V, tE = Math.min(K.ring * h.R, Math.max(1.1 * h.R, (Math.min(h.cx, K.W - h.cx, h.cy, K.H - h.cy) - EDGE * K.W) / 1.05)), P = V.pic, gr = ease(k, GROW), m = ease(k, MOVE) // (m: as far as the hole has moved: sweep.js hole())
   // (a source edge β Einstein radii out shows (β + √(β² + 4)) / 2 out, so β ≤ r − 1/r keeps the ring within r of the hole)
   const fit = (d) => { const r = Math.max(1.05, d / tE); return r - 1 / r }
   const b0 = Math.min(RING_SRC, PIC_ASPECT * fit(Math.min(h.cy, K.H - h.cy) - EDGE * K.W), fit(Math.min(h.cx, K.W - h.cx) - EDGE * K.W)) * tE * g
   return { x: m * (P.x + P.w / 2 - V.side.x), y: m * (P.y + P.h / 2 - V.side.y), bx: lerp(b0, P.w / 2, gr), by: lerp(b0 / PIC_ASPECT, P.h / 2, gr), tE: tE * (1 - ease(k, FLAT)) }
 }
-
-function under(ctx, V, h, b) {
-  const { K } = V, pics = K.pics, a = smooth(b.g / RING_IN), P = V.pic
-  // the ring (the picture before mixed in as it hands over), coming out from behind the hole; reduced motion: it stays a
-  // ring, fading as the flat picture fades in where it rests
-  const at = behind(V, h, K.reduced ? 0 : b.k, b.g), ring = K.reduced ? a * (1 - b.k) : a, out = 1 - ease(b.u, [GLYPHS_OUT, 1])
-  const srcs = [{ pic: pics[b.j], ...at, a: ring * (1 - b.x) }, { pic: pics[b.i], ...at, a: ring * b.x * (K.reduced ? 1 : out) }]
-  if (K.reduced) srcs.push({ pic: pics[b.i], x: P.x + P.w / 2 - h.cx, y: P.y + P.h / 2 - h.cy, bx: P.w / 2, by: P.h / 2, tE: 0, a: a * b.k * out })
-  drawLens(ctx, K.lens, h, srcs)
-  // the real picture, just where its glyphs lie flat (b.u > 0 only once they do)
-  if (b.u > 0) drawReal(ctx, K.lens, h, pics[b.i], K.reduced ? P : { x: h.cx + at.x - at.bx, y: h.cy + at.y - at.by, w: 2 * at.bx, h: 2 * at.by }, b.u, K.reduced)
-}
-
-function over(ctx, V, h, b) {
-  const { K } = V, C = V.cards[b.i], { x, y } = V.card
-  if (b.a > 0.002 && b.t > -CARD_LEAD) drawCards(ctx, K.text, [{ C, x, y, t: b.t, a: b.a }], h, K.reduced)
-  const typed = b.a > 0.99 && b.t > TYPE
-  return { i: b.i, links: typed ? C.links.map((l) => ({ x0: x + l.x0, y0: y + l.y0, x1: x + l.x1, y1: y + l.y1 })) : null }
-}
-
-export default { create, hole, under, over }

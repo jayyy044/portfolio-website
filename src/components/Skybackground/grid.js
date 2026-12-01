@@ -517,8 +517,9 @@ export function camera(X, s, cam) {
   return PROJ.camera(X.proj, s - ROOM_END - OWN, { ...cam, kf, fox: o.x - (X.W / 2) * kf, foy: o.y - X.B.cy * kf }, X.W / 2, X.B.cy, X.B.R) // (past this section's end, the projects move the hole)
 }
 
-// it redraws with the scroll and the camera, and on the page's own FPS tick
-export const busy = () => false
+// it redraws with the scroll and the camera, and on the page's own FPS tick; but every frame while the photographs' arrows
+// run (the one part of the page on the clock: photos.js, through showcase.js)
+export const busy = () => PROJ.busy()
 
 // ---------------- the sheet ----------------
 // the sheet at (x, z): its height (F.y), how much of it the ripple has shown (F.v), how much brighter a ripple makes it

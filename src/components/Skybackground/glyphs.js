@@ -1,4 +1,4 @@
-// The projects section's drawing (showcase.js, ring.js):
+// The projects section's drawing (showcase.js, sweep.js, ring.js):
 // - the pictures, each loaded once, cropped to PIC_ASPECT and read back small, to sample;
 // - where the star sky's own Einstein ring is (lensing.js), so a picture behind the hole rings round it in the same place;
 // - the glyph lens: pictures lying behind the hole, drawn as the hole bends them, one glyph per cell of the hole's own
@@ -54,18 +54,20 @@ function canvas(w, h, read = false) {
 
 // ---------------- the pictures ----------------
 const PICS = new Map()
-// the picture at url: { ready, w, h, data (its small copy's RGBA), img (the picture), crop (the part of it shown: x, y, w, h) }, filled in once it has loaded
-export function picture(url) {
-  let p = PICS.get(url)
+// the picture at url: { ready, w, h, data (its small copy's RGBA), img (the picture), crop (the part of it shown: x, y, w,
+// h), aspect }, filled in once it has loaded. aspect: what it is cropped to, width over height (null: its own, uncropped)
+export function picture(url, aspect = PIC_ASPECT) {
+  const key = aspect ? url : url + '|own'
+  let p = PICS.get(key)
   if (p) return p
-  PICS.set(url, (p = { ready: false, url }))
+  PICS.set(key, (p = { ready: false, url }))
   const img = new Image()
   img.onload = () => {
-    const iw = img.naturalWidth, ih = img.naturalHeight, cw = Math.min(iw, ih * PIC_ASPECT), ch = cw / PIC_ASPECT
-    const w = SAMPLE_W, h = Math.round(SAMPLE_W / PIC_ASPECT), [, x] = canvas(w, h, true)
+    const iw = img.naturalWidth, ih = img.naturalHeight, a = aspect || iw / ih, cw = Math.min(iw, ih * a), ch = cw / a
+    const w = SAMPLE_W, h = Math.round(SAMPLE_W / a), [, x] = canvas(w, h, true)
     x.imageSmoothingQuality = 'high'
     x.drawImage(img, (iw - cw) / 2, (ih - ch) / 2, cw, ch, 0, 0, w, h)
-    Object.assign(p, { ready: true, w, h, data: x.getImageData(0, 0, w, h).data, img, crop: [(iw - cw) / 2, (ih - ch) / 2, cw, ch] })
+    Object.assign(p, { ready: true, w, h, data: x.getImageData(0, 0, w, h).data, img, crop: [(iw - cw) / 2, (ih - ch) / 2, cw, ch], aspect: a })
   }
   img.src = url
   return p

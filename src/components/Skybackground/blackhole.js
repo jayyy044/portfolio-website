@@ -16,7 +16,7 @@ const INC = 0.12
 const R_IN = 1.55 * R0, R_OUT = 5.4 * R0
 export const FLASH = 7.8
 // ---------- where the hole rests once the intro is over and the page is scrolled ----------
-const REST_INC = 0.08 // the disk at rest: nearly edge-on (keep it above 0, seen from above)
+export const REST_INC = 0.08 // the disk at rest: nearly edge-on (keep it above 0, seen from above)
 const REST_TILT = 0 // and level, in radians (the intro's is 17°)
 const REST_MARGIN = 24 // px kept clear between the drawing and the screen's left, right and top edges
 const REST_TIPS_ON = 0.58 // how much of each disk tip must stay on screen: 1 = all of it, lower = bigger hole (the outermost letters are faint)
