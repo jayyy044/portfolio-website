@@ -1,0 +1,253 @@
+/* the whole scene's colour on wide-colour screens (a Mac's, an iPhone's: calibrated, so they show the colours as they are,
+   which reads flatter than a typical monitor that boosts its own); ordinary screens get none of this. Try them live on the
+   dev server with ?tune (tune.js) */
+:root {
+  --sky-vivid: 1.5; /* saturation: 1 = as drawn */
+  --sky-punch: 1.05; /* contrast: 1 = as drawn */
+  --sky-bright: 1; /* brightness: 1 = as drawn */
+}
+
+@media (color-gamut: p3) {
+  /* (and the layers over it, so the links' underlines and focus rings stay the colour of the glyphs they sit on) */
+  .sky,
+  .proj,
+  .photos,
+  .contact {
+    filter: saturate(var(--sky-vivid)) contrast(var(--sky-punch)) brightness(var(--sky-bright));
+  }
+}
+
+.sky {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  /* the tallest the viewport gets, so a phone's toolbar sliding in and out
+     doesn't resize the canvas (and rebuild the whole sky) mid-scroll */
+  height: 100lvh;
+  background: #000;
+}
+
+/* measures the short viewport (a phone's toolbar showing), where the hole comes to rest */
+.sky-probe {
+  position: fixed;
+  top: 0;
+  width: 0;
+  height: 100svh;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* the "scroll" hint, bottom centre; the frame loop fades it in after the intro and out on scrolling (Skybackground.jsx HINT_*) */
+.scroll-hint {
+  position: fixed;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom) + 4svh);
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5em;
+  padding-left: 0.35em; /* evens out the letter spacing after the last letter, so it centres */
+  font-size: 12px;
+  line-height: 1;
+  letter-spacing: 0.35em;
+  color: rgb(236 232 240 / 0.6); /* the name's line colour, dimmed (name.js TEXT_RGB) */
+  opacity: 0;
+  transform: translateX(-50%);
+  pointer-events: none;
+  user-select: none;
+}
+
+/* the ASCII arrow under it bobs */
+.scroll-hint span {
+  animation: scroll-hint-bob 1.6s ease-in-out infinite;
+}
+
+@keyframes scroll-hint-bob {
+  50% {
+    transform: translateY(0.45em);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-hint span {
+    animation: none;
+  }
+}
+
+/* the projects section's links (showcase.js): laid over the canvas just where its glyphs show them,
+   and placed, shown and hidden from there. The links' text is the canvas's; these only take the click */
+.proj {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.proj a {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  visibility: hidden;
+  pointer-events: auto;
+}
+
+/* (no focus ring: these are out of the tab order, so only a click focuses one, and Chrome rings it on coming back from
+   the tab it opened; keyboard focus goes to the list below, which keeps its ring) */
+.proj a {
+  overflow: hidden;
+  color: transparent;
+  font-size: 1px;
+  border-radius: 2px;
+  outline: none;
+}
+
+
+/* the projects as a plain list (showcase.js), for screen readers; the overlay's links above are out of the tab order, so
+   these take keyboard focus, and the item holding it shows, bottom left, while it does */
+.proj-list:focus-within {
+  position: fixed;
+  left: 1rem;
+  bottom: 1rem;
+  z-index: 2;
+  width: auto;
+  max-width: min(34rem, calc(100vw - 2rem));
+  height: auto;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  overflow: visible;
+  clip-path: none;
+  white-space: normal;
+  color: rgb(244 240 248);
+  font: 500 14px/1.5 "JetBrains Mono", Menlo, Consolas, monospace;
+  background: rgb(6 6 12 / 0.92);
+  border-radius: 4px;
+}
+
+.proj-list:focus-within > h2,
+.proj-list:focus-within li:not(:focus-within) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.proj-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.proj-list h3,
+.proj-list p {
+  margin: 0 0 0.3rem;
+  font-size: inherit;
+}
+
+.proj-list a {
+  display: inline-block;
+  margin-right: 1.5rem;
+  color: rgb(150 200 255);
+}
+
+.proj-list a:focus-visible {
+  outline: 2px solid rgb(150 200 255);
+  outline-offset: 2px;
+}
+
+/* the photographs' arrows (photos.js): real buttons laid over their glyphs on the canvas, in the tab order; the arrows
+   themselves are the canvas's (which brightens one while it is pointed at or focused), so these are clear but for a ring
+   while they have keyboard focus */
+.photos {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.photo-nav {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: transparent;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.photo-nav:focus {
+  outline: none;
+}
+
+.photo-nav:focus-visible {
+  outline: 1px solid rgb(150 200 255 / 0.7);
+  outline-offset: -6px;
+}
+
+/* the contact links (contact.js): real links laid over their lines on the canvas, in the tab order while they show; the
+   text is the canvas's, so these are clear but for a ring with keyboard focus */
+.contact {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.contact a {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  visibility: hidden;
+  overflow: hidden;
+  color: transparent;
+  font-size: 1px;
+  border-radius: 2px;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.contact a:focus {
+  outline: none;
+}
+
+.contact a:focus-visible {
+  outline: 1px solid rgb(150 200 255 / 0.7);
+  outline-offset: 2px;
+}
+
+/* pointed at, a link (projects: showcase.js; contact: contact.js) gets a line under its text in the links' colour
+   (glyphs.js LINK_RGB); where it goes inside the link's box is set from there (--ux, --uw, --uy) */
+.proj a::after,
+.contact a::after {
+  content: "";
+  position: absolute;
+  left: var(--ux);
+  top: var(--uy);
+  width: var(--uw);
+  height: 1px;
+  background: rgb(150 200 255 / 0.85);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+@media (hover: hover) {
+  /* (only where there is a pointer to hover with: a tap on a phone would leave it on) */
+  .proj a:hover::after,
+  .contact a:hover::after {
+    opacity: 1;
+  }
+}
