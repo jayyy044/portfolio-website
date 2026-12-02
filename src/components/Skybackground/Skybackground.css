@@ -1,3 +1,22 @@
+/* the whole scene's colour on wide-colour screens (a Mac's, an iPhone's: calibrated, so they show the colours as they are,
+   which reads flatter than a typical monitor that boosts its own); ordinary screens get none of this. Try them live on the
+   dev server with ?tune (tune.js) */
+:root {
+  --sky-vivid: 1.5; /* saturation: 1 = as drawn */
+  --sky-punch: 1.05; /* contrast: 1 = as drawn */
+  --sky-bright: 1; /* brightness: 1 = as drawn */
+}
+
+@media (color-gamut: p3) {
+  /* (and the layers over it, so the links' underlines and focus rings stay the colour of the glyphs they sit on) */
+  .sky,
+  .proj,
+  .photos,
+  .contact {
+    filter: saturate(var(--sky-vivid)) contrast(var(--sky-punch)) brightness(var(--sky-bright));
+  }
+}
+
 .sky {
   position: fixed;
   top: 0;
@@ -88,10 +107,6 @@
   outline: none;
 }
 
-/* an underline in the links' colour (glyphs.js LINK_RGB) */
-.proj a:hover {
-  box-shadow: inset 0 -1px rgb(150 200 255 / 0.8);
-}
 
 /* the projects as a plain list (showcase.js), for screen readers; the overlay's links above are out of the tab order, so
    these take keyboard focus, and the item holding it shows, bottom left, while it does */
@@ -212,4 +227,27 @@
 .contact a:focus-visible {
   outline: 1px solid rgb(150 200 255 / 0.7);
   outline-offset: 2px;
+}
+
+/* pointed at, a link (projects: showcase.js; contact: contact.js) gets a line under its text in the links' colour
+   (glyphs.js LINK_RGB); where it goes inside the link's box is set from there (--ux, --uw, --uy) */
+.proj a::after,
+.contact a::after {
+  content: "";
+  position: absolute;
+  left: var(--ux);
+  top: var(--uy);
+  width: var(--uw);
+  height: 1px;
+  background: rgb(150 200 255 / 0.85);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+@media (hover: hover) {
+  /* (only where there is a pointer to hover with: a tap on a phone would leave it on) */
+  .proj a:hover::after,
+  .contact a:hover::after {
+    opacity: 1;
+  }
 }

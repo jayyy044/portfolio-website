@@ -87,6 +87,7 @@ const LINE_GAP = 1.55 // line height, in font sizes
 const LINK_GAP = 1.35 // from one link to the next, in lines (each link's box is this tall)
 const DESC_GAP = 0.6 // extra room above the links, in lines
 const COL_GAP = 3 // characters between a link's name and where it goes
+const UNDERLINE = 0.62 // pointed at, a link gets a line under where it goes: this far below the text's middle, in font sizes
 const PAD = 1.4 // the corners stand this far off the text, in font sizes
 const ARM = 2 // how long their arms are, in characters
 const KICKER = 'contact' // its title (its star is the cell before it)
@@ -111,7 +112,7 @@ const mix = (a, b, k) => a.map((v, i) => Math.round(v + (b[i] - v) * k))
 const now = () => performance.now() / 1000
 
 // the links shown: contact.json's, those with a url, each { label, url, text: where it goes, as shown }
-const ROWS = LINKS.filter((l) => l.url).map((l) => ({ label: l.label, url: l.url, text: l.url.replace(/^mailto:/, '').replace(/^https?:\/\/(www\.)?/, '').replace(/^\/+|\/+$/g, '') }))
+const ROWS = LINKS.filter((l) => l.url).map((l) => ({ label: l.label, url: l.url, text: l.url.replace(/^mailto:/, '').replace(/^https?:\/\/(www\.)?/, '').replace(/^\/+|\/+$/g, '').replace(/\.pdf$/i, '') }))
 
 // ---------------- layout ----------------
 // made once per screen (sweep.js's K: W, H, Hs, dpr, art: the hole's letter grid, reduced, tw: wide 0 .. tall 1)
@@ -186,7 +187,7 @@ function make(K) {
     star: [left + 0.5 * cwT, top + lhT / 2], // where its star comes to rest: the first cell of its title line
     box: [left - pad, top - pad * 0.8, left + wMax + pad, top + h + pad * 0.8],
     // each link's box over its line, and when its last letter locks
-    links: ROWS.map((r, i) => ({ x0: left - 0.3 * cw, x1: left + (nameW + r.text.length + 0.3) * cw, y0: top + y + i * lh * LINK_GAP - (lh * LINK_GAP) / 2, y1: top + y + i * lh * LINK_GAP + (lh * LINK_GAP) / 2, at: Math.max(...X.slots.filter((q) => q.link === i).map((q) => q.at)) })),
+    links: ROWS.map((r, i) => ({ u: [(0.3 + nameW) * cw, r.text.length * cw, (lh * LINK_GAP) / 2 + UNDERLINE * fs], x0: left - 0.3 * cw, x1: left + (nameW + r.text.length + 0.3) * cw, y0: top + y + i * lh * LINK_GAP - (lh * LINK_GAP) / 2, y1: top + y + i * lh * LINK_GAP + (lh * LINK_GAP) / 2, at: Math.max(...X.slots.filter((q) => q.link === i).map((q) => q.at)) })),
   }
   Object.assign(X, { fs, cw })
   // its star: as far ahead as puts it at its place on screen when the camera comes to rest
@@ -464,6 +465,7 @@ function place(boxes) {
     const b = boxes?.[i]
     a.style.visibility = b ? 'visible' : 'hidden'
     if (b) Object.assign(a.style, { transform: `translate(${b.x0.toFixed(1)}px, ${b.y0.toFixed(1)}px)`, width: `${(b.x1 - b.x0).toFixed(1)}px`, height: `${(b.y1 - b.y0).toFixed(1)}px` })
+    if (b) ['--ux', '--uw', '--uy'].forEach((k, n) => a.style.setProperty(k, `${b.u[n].toFixed(1)}px`)) // (its underline: Skybackground.css)
   })
 }
 

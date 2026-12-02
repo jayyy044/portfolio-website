@@ -21,7 +21,7 @@ import { pathAt, setInfall, followAt, holdAt, INFALL, BLUE, DUST, stroke, FRAME_
 // ---------- the copy: type your own here ----------
 export const ABOUT = {
   kicker: 'about',
-  text: "I'm a computer engineering student at the University of Alberta, I'm into ML infrastructure, and figuring out how to tell when a model is actually right. When I am not working, I am probably snowboarding, hiking or on a cool trip taking pictures.",
+  text: "I'm a computer engineering student at the University of Alberta, I'm into ML infrastructure, and developing evals. When I am not working, I am probably snowboarding, hiking or on a cool trip taking pictures.",
 }
 
 // ---------- the beats, in screens of scroll (the asteroid hits the name at 2.68, asteroid.js) ----------

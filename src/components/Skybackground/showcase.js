@@ -18,6 +18,7 @@ export { busy } from './photos' // (grid.js busy(): the photographs' arrows run 
 // ---------- the layout ----------
 // screens narrower than TALL_FROM (width against height) ease from the wide layout toward the tall one, all the way by
 // TALL_AT: every [wide, tall] pair in ring.js and sweep.js blends by this (tw), no size snapping from one to the other
+const UNDERLINE = 0.62 // pointed at, a link gets a line under its name: this far below the text's middle, in font sizes
 const TALL_FROM = 1.45, TALL_AT = 0.95
 
 const smoother = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * x * (x * (6 * x - 15) + 10) }
@@ -62,6 +63,8 @@ function dom() {
   if (D) return
   const root = el('div', 'proj', { 'aria-hidden': 'true' })
   const links = PROJECTS.map((p) => Object.entries(p.links || {}).filter(([, href]) => href).map(([name, href]) => root.appendChild(el('a', 'proj-link', { href, tabindex: '-1', target: '_blank', rel: 'noopener' }, name))))
+  // each one's underline (Skybackground.css), under its name inside the brackets: its box is [name], 1.5 font sizes tall round the text's middle (glyphs.js layCard)
+  for (const a of links.flat()) { const n = a.textContent.length + 2; a.style.cssText = `--ux: ${100 / n}%; --uw: ${(100 * (n - 2)) / n}%; --uy: ${(100 * (0.75 + UNDERLINE)) / 1.5}%` }
   const list = el('section', 'visually-hidden proj-list') // (its item with keyboard focus shows: Skybackground.css)
   list.append(el('h2', '', {}, 'Projects'))
   const ul = list.appendChild(el('ul'))

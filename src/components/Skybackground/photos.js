@@ -88,7 +88,24 @@ function stage(h, p) {
 // The photo p over its box B pixelated, s of the way sharpened (0: blocks its shorter side over BIG, 1: sharp), a: how
 // bright. As kunaljain.xyz's: the photo drawn down to a few px and back up unsmoothed, at the block size either side of
 // the one it's at (the finer over the coarser, as far as it's gone toward it), and the sharp photo over both, a little
-const PX = [] // (the two scratch canvases it's drawn down into)
+const PX = [] // (the scratch canvases it's drawn down into, each kept with what it holds: a block size still showing isn't drawn down again)
+let used = 0
+// a canvas holding photo p drawn down to w x h: one that already does, else the least lately used of four (a photo's two
+// block sizes, for the one going and the one coming in) drawn down afresh
+function down(p, w, h) {
+  let cv = PX.find((c) => c.p === p && c.width === w && c.height === h)
+  if (!cv) {
+    cv = PX.length < 4 ? PX[PX.push(document.createElement('canvas')) - 1] : PX.reduce((a, b) => (a.used < b.used ? a : b))
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h }
+    const g = cv.getContext('2d'), [sx, sy, sw, sh] = p.crop
+    g.imageSmoothingEnabled = true
+    g.imageSmoothingQuality = 'high'
+    g.drawImage(p.img, sx, sy, sw, sh, 0, 0, w, h)
+    cv.p = p
+  }
+  cv.used = ++used
+  return cv
+}
 function pixelated(ctx, K, p, B, s, a) {
   if (!p.ready || a <= 0.002 || s <= 0) return
   const d = K.dpr, X0 = Math.round(B.x * d), Y0 = Math.round(B.y * d), W = Math.round((B.x + B.w) * d) - X0, H = Math.round((B.y + B.h) * d) - Y0
@@ -99,20 +116,16 @@ function pixelated(ctx, K, p, B, s, a) {
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.globalCompositeOperation = 'source-over'
   const sharp = (x) => { ctx.imageSmoothingEnabled = true; ctx.globalAlpha = x; ctx.drawImage(p.img, sx, sy, sw, sh, X0, Y0, W, H) }
-  const blocks = (k, x, n) => {
+  const blocks = (k, x) => {
     if (x <= 0.002) return
     if (k <= 1) return sharp(x)
-    const w = Math.max(1, Math.ceil(W / k)), h = Math.max(1, Math.ceil(H / k)), cv = PX[n] || (PX[n] = document.createElement('canvas')), g = cv.getContext('2d')
-    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h }
-    g.imageSmoothingEnabled = true
-    g.imageSmoothingQuality = 'high'
-    g.drawImage(p.img, sx, sy, sw, sh, 0, 0, w, h)
+    const w = Math.max(1, Math.ceil(W / k)), h = Math.max(1, Math.ceil(H / k)), cv = down(p, w, h)
     ctx.imageSmoothingEnabled = false
     ctx.globalAlpha = x
     ctx.drawImage(cv, 0, 0, w, h, X0, Y0, W, H)
   }
-  blocks(hi, al, 0)
-  blocks(lo, al * (hi === lo ? 1 : hi - c), 1)
+  blocks(hi, al)
+  blocks(lo, al * (hi === lo ? 1 : hi - c))
   const f = Math.max(0, (c01(s) - 0.5) / 0.5) * SHARP
   if (f > 0) sharp(al * f)
   ctx.restore()

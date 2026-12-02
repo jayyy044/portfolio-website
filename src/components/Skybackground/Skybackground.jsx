@@ -10,6 +10,9 @@ import * as EXP from './grid' // the experience section after the story: the spa
 import { createAbout, drawAbout, cameraAt, storyOf, farOf, steerOf, knockOf, ROOM_END, ABOUT } from './about'
 import './Skybackground.css'
 
+// ?tune on the dev server: sliders for the wide-colour screens' colour (tune.js); a build drops this
+if (import.meta.env.DEV && new URLSearchParams(location.search).has('tune')) addEventListener('load', () => import('./tune.js').then((m) => m.default()))
+
 const FPS = 30 // redraws a second: the letters and the sky's motion are both slow enough; scrolling, the shock front and the name coming out redraw every frame
 const SPEED = 1.75 // how fast the clock runs: 2 = twice as fast, 0.5 = half
 const SWAY_X = 14, SWAY_Y = 9 // how far the whole sky sways, in px
@@ -19,10 +22,10 @@ const SCROLL_EASE = 8 // how quickly the hole catches up with the scroll, per se
 const STORY_SPEED = 1.2 // the fastest the asteroid's story plays (from its entrance to the end), in screens of scroll a second: scroll faster and it plays at this pace, catching up after, so the camera never whips; lower = calmer, Infinity = follows the scroll however fast
 const STORY_LAG = 2.15 // the furthest the story may trail the scroll, in screens: falling behind, it is let go faster than STORY_SPEED, smoothly, the further behind it is, never this far, so it never plays on for seconds after you stop or turn back; Infinity = no limit
 const STORY_EASE_IN = 0.3 // coming down, the story slows to STORY_SPEED over this many screens before the asteroid's entrance (nothing moves there yet), so it starts with no jolt (0 = none)
-const HINT_AFTER = 1 // the "scroll" hint at the bottom comes in this long after the intro ends, in clock seconds (SPEED)
-const HINT_FADE = 1.5 // and fades in over this long
+const HINT_AFTER = 0 // the "scroll" hint at the bottom comes in this long after the intro ends, in clock seconds (SPEED)
+const HINT_FADE = 0 // and fades in over this long
 const HINT_GONE = 0.12 // screens of scroll that fade it out (it comes back at the top)
-const SKIP_INTRO = true // true, for tuning: start at the end of the intro, hole already where the scroll puts it
+const SKIP_INTRO = false // true, for tuning: start at the end of the intro, hole already where the scroll puts it
 
 // dev only: the sky is set up once, in an effect that hot updates don't re-run, so a knob edit
 // would change nothing on screen. Reload instead (with SKIP_INTRO the scroll position survives it)
@@ -55,7 +58,7 @@ export default function Skybackground() {
     history.scrollRestoration = locked ? 'manual' : 'auto'
     if (locked) window.scrollTo(0, 0)
     let W = 0, H = 0, dpr = 1, S, nebula, stars, art, line, ast, ab, ex, cam, raf, dprQuery, buildTimer
-    let last = 0, acc = 0, lastScroll = 0, flatReady = false, hintO = '0', kept = null // kept: where in the story the last resize left the scroll ({ s, y })
+    let last = 0, acc = 0, lastScroll = 0, flatReady = false, hintO = '0', sAt = 0 // sAt: where in the story the reader's last scroll put it, in screens
     let B, sS = 0, lastTarget = null // the hole's resting place (rest()); the scroll it follows, eased, in screens; the scroll it followed last frame
 
     // the hole at clock ti, as far toward its resting place as the eased scroll has taken it, seen through the camera
@@ -185,7 +188,7 @@ export default function Skybackground() {
       lastTarget = target
       if (sS !== prev) cam = camAt(sS)
       // the scroll hint: in once the intro is over, out as soon as the scroll moves
-      const o = (smooth((t - INTRO_END - HINT_AFTER) / HINT_FADE) * (1 - smooth(sS / HINT_GONE))).toFixed(3)
+      const o = (smooth((t - INTRO_END - HINT_AFTER) / Math.max(HINT_FADE, 1e-3)) * (1 - smooth(sS / HINT_GONE))).toFixed(3)
       if (o !== hintO) hint.style.opacity = hintO = o
       // the hole moves over the first MOVE_ROOM screens, and while the camera does
       const moving = Math.min(sS, MOVE_ROOM) !== was || cam.kf !== wasCam.kf || cam.fox !== wasCam.fox || cam.foy !== wasCam.foy
@@ -219,6 +222,7 @@ export default function Skybackground() {
       if (w === W && h === H && pw === canvas.width && ph === canvas.height) return
       if (!W) {
         resize(w, h, pw, ph)
+        sAt = window.scrollY / H // (a scroll restored on reload before this was laid out: its event came while there was no H)
         raf = requestAnimationFrame((now) => {
           last = now
           loop(now)
@@ -234,12 +238,13 @@ export default function Skybackground() {
     // resize, then draw at once: setting the canvas size clears it, and this can run
     // just before the browser paints, so it must never be left blank
     function rebuild(w, h, pw, ph) {
-      // where the story is (the same px at the new height would be somewhere else in it): as the last resize left it, if the
-      // scroll is still where that put it, else a run of resizes drifts it a rounded px at a time
-      const s = kept && window.scrollY === kept.y ? kept.s : window.scrollY / H
+      // where the story is (the same px at the new height would be somewhere else in it): where the reader's last scroll put
+      // it, not window.scrollY, which a shorter page has already pulled up to its new end by now (so far down, shrinking
+      // the window would throw you back); kept exact, not read back from the rounded px it scrolls to, or a run of resizes
+      // drifts it a px at a time
+      const s = sAt
       resize(w, h, pw, ph)
       if (t >= INTRO_END) window.scrollTo(0, Math.round(s * H))
-      kept = { s, y: window.scrollY }
       lastScroll = window.scrollY
       const now = holeAt(t)
       draw(reveal(t, W, H, S), lastScroll, now)
@@ -273,6 +278,12 @@ export default function Skybackground() {
       cam = camAt(sS)
     }
     document.fonts?.load('500 12px "JetBrains Mono"').then(relayout, relayout)
+    // (left out: one landing where sAt already is, to the px (a resize's own scroll, which would round it); and any while
+    // the canvas is laid out at a new height the observer hasn't rebuilt for yet: a shorter page pulling the scroll up)
+    const onScroll = () => {
+      if (W && Math.abs(canvas.clientHeight - H) < 1 && window.scrollY !== Math.round(sAt * H)) sAt = window.scrollY / H
+    }
+    addEventListener('scroll', onScroll, { passive: true })
     observe()
     watchDpr()
     buildTimer = setTimeout(() => lens.init(), 500) // build the lensed sky while only the ring is drawing
@@ -283,6 +294,7 @@ export default function Skybackground() {
       cancelAnimationFrame(raf)
       ro.disconnect()
       dprQuery?.removeEventListener('change', onDpr)
+      removeEventListener('scroll', onScroll)
     }
   }, [])
 
