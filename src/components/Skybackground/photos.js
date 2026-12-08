@@ -39,6 +39,7 @@ const LINE = 1.9 // their line height, in font sizes
 const GAP = 1.4 // from the photo to its caption, and from that to the counter, in font sizes
 const WIDE = 0.9 // a caption line may run this many of the shadow's radii wide, under a narrow photo
 const NAV_GAP = 3 // from the counter to each arrow, in characters
+const ARROW_FS = 2.2 // the arrows this many times the counter's size: big enough to read as a carousel's
 const HIT = 44 // px: an arrow's button, square round its glyph (a fingertip)
 const PLACE_RGB = [244, 240, 248], DETAIL_RGB = [150, 146, 164], COUNT_RGB = [196, 192, 204], ARROW_RGB = [150, 200, 255] // (glyphs.js's card title, tags, line and link blue)
 const ARROW_DIM = 0.5, NUDGE = 3, HOVER = 0.15 // an arrow at rest this bright; pointed at (or focused), full and nudged this many px outward, over this many seconds
@@ -106,16 +107,29 @@ function down(p, w, h) {
   cv.used = ++used
   return cv
 }
+// photo p drawn once at its box's size in device px, W x H (again only when that changes: a resize, another dpr), to draw
+// the sharp photo from: drawn straight from the full-size photo, Chrome decodes its jpeg afresh on the main thread on
+// nearly every frame of a render (8-11 ms each, twice a frame). Kept per photo (W x H x 4 bytes: about 0.5 MB on a phone)
+function sized(p, W, H) {
+  const cv = (p.sized ??= document.createElement('canvas'))
+  if (cv.width !== W || cv.height !== H) {
+    cv.width = W
+    cv.height = H
+    const [sx, sy, sw, sh] = p.crop
+    cv.getContext('2d').drawImage(p.img, sx, sy, sw, sh, 0, 0, W, H) // (smoothed, at the default quality: as it was drawn straight)
+  }
+  return cv
+}
 function pixelated(ctx, K, p, B, s, a) {
   if (!p.ready || a <= 0.002 || s <= 0) return
   const d = K.dpr, X0 = Math.round(B.x * d), Y0 = Math.round(B.y * d), W = Math.round((B.x + B.w) * d) - X0, H = Math.round((B.y + B.h) * d) - Y0
   if (W < 1 || H < 1) return
   const c = 1 + (Math.max(BIG_MIN, Math.round(Math.min(W, H) / BIG)) - 1) * (1 - c01(s)) ** EASE, hi = Math.ceil(c), lo = Math.floor(c)
-  const [sx, sy, sw, sh] = p.crop, al = a * smooth(s / FADE_IN)
+  const al = a * smooth(s / FADE_IN)
   ctx.save()
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.globalCompositeOperation = 'source-over'
-  const sharp = (x) => { ctx.imageSmoothingEnabled = true; ctx.globalAlpha = x; ctx.drawImage(p.img, sx, sy, sw, sh, X0, Y0, W, H) }
+  const sharp = (x) => { ctx.imageSmoothingEnabled = true; ctx.globalAlpha = x; ctx.drawImage(sized(p, W, H), X0, Y0) }
   const blocks = (k, x) => {
     if (x <= 0.002) return
     if (k <= 1) return sharp(x)
@@ -215,6 +229,7 @@ export function over(ctx, K, h, v) {
   if (n < 2) return place(null)
   const a = rise(CAP), y = st.navY + lift(a), c = `${String(S.i + 1).padStart(2, '0')} / ${String(n).padStart(2, '0')}`, ax = (c.length - 1) * adv / 2 + NAV_GAP * adv
   line(ctx, c, h.cx, y, adv, COUNT_RGB, a)
+  ctx.font = `500 ${(ARROW_FS * st.fs).toFixed(1)}px ${MONO}`
   for (const dir of [-1, 1]) {
     const e = hover(dir, t)
     ctx.fillStyle = `rgba(${ARROW_RGB},${(a * lerp(ARROW_DIM, 1, e)).toFixed(3)})`

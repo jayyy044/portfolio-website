@@ -26,6 +26,11 @@ const HINT_AFTER = 0 // the "scroll" hint at the bottom comes in this long after
 const HINT_FADE = 0 // and fades in over this long
 const HINT_GONE = 0.12 // screens of scroll that fade it out (it comes back at the top)
 const SKIP_INTRO = false // true, for tuning: start at the end of the intro, hole already where the scroll puts it
+// too slow a device for the experience section's way out gets its lite one (grid.js LITE), for the rest of the visit: once the
+// median of the last LITE_N frame times (rAF to rAF, after a frame that drew) is over LITE_MS. Over iOS Low Power Mode's 30 fps
+// (33 ms), 60/120 Hz frames and 24 Hz screens (42 ms). The median shrugs off a hitch or a hidden tab's gap; left out: the
+// intro, and LITE_GRACE after it and after a resize
+const LITE_MS = 45, LITE_N = 24, LITE_GRACE = 1000
 
 // dev only: the sky is set up once, in an effect that hot updates don't re-run, so a knob edit
 // would change nothing on screen. Reload instead (with SKIP_INTRO the scroll position survives it)
@@ -60,6 +65,8 @@ export default function Skybackground() {
     let W = 0, H = 0, dpr = 1, S, nebula, stars, art, line, ast, ab, ex, cam, raf, dprQuery, buildTimer
     let last = 0, acc = 0, lastScroll = 0, flatReady = false, hintO = '0', sAt = 0 // sAt: where in the story the reader's last scroll put it, in screens
     let B, sS = 0, lastTarget = null // the hole's resting place (rest()); the scroll it follows, eased, in screens; the scroll it followed last frame
+    let drew = false, calm = 0, laps = [] // (lite: did the last frame draw; no frame times kept until calm; the last LITE_N kept)
+    root.classList.toggle('lite', EXP.LITE.on) // (?lite; the class only tells the outside: nothing styles it)
 
     // the hole at clock ti, as far toward its resting place as the eased scroll has taken it, seen through the camera
     const holeAt = (ti) => farOf(hole(ti, W, H, S, smooth(sS / MOVE_ROOM), B), cam)
@@ -70,6 +77,7 @@ export default function Skybackground() {
     // w, h: the canvas in css px; pw, ph: in device px
     function resize(w, h, pw, ph) {
       const first = !W
+      calm = performance.now() + LITE_GRACE
       W = w
       H = h
       dpr = pw / w // the real scale, so whole device pixels really are whole
@@ -162,12 +170,23 @@ export default function Skybackground() {
     }
 
     function loop(now) {
+      if (drew && !locked && !EXP.LITE.on && now > calm) {
+        laps.push(now - last)
+        if (laps.length > LITE_N) laps.shift()
+        const m = [...laps].sort((a, b) => a - b)
+        if (laps.length === LITE_N && (m[LITE_N / 2 - 1] + m[LITE_N / 2]) / 2 > LITE_MS) {
+          EXP.LITE.on = true
+          root.classList.add('lite')
+        }
+      }
+      drew = false
       const dt = Math.min((now - last) / 1000, 0.1) // capped, so a hidden tab doesn't jump ahead
       last = now
       t += dt * SPEED
       if (locked && t >= INTRO_END) {
         locked = false
         root.classList.remove('locked')
+        calm = now + LITE_GRACE
       }
       acc += dt // real time: FPS redraws a real second whatever the speed
       const scroll = window.scrollY
@@ -207,6 +226,7 @@ export default function Skybackground() {
       if (update || scroll !== lastScroll || (rv && !rv.full) || (sS !== prev && (nameMoving(sS) || busy)) || (busy && !reduced)) {
         lastScroll = scroll
         draw(rv, scroll, h)
+        drew = true
       }
       raf = requestAnimationFrame(loop)
     }

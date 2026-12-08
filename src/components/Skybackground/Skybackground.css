@@ -30,6 +30,30 @@
   background: #000;
 }
 
+/* phones: the sky's top and bottom edges fade to black, into the strips Safari keeps for itself behind its clock and
+   address bar (black: the page's background; no page can draw there in portrait), so no hard edge shows where they meet.
+   Two thin strips, not a mask on the canvas, so the compositor has no extra full-screen pass each frame */
+@media (hover: none) and (pointer: coarse) {
+  body::before,
+  body::after {
+    content: '';
+    position: fixed;
+    left: 0;
+    right: 0;
+    z-index: 1;
+    height: 32px;
+    pointer-events: none;
+  }
+  body::before {
+    top: 0;
+    background: linear-gradient(#000, transparent);
+  }
+  body::after {
+    bottom: 0;
+    background: linear-gradient(transparent, #000);
+  }
+}
+
 /* measures the short viewport (a phone's toolbar showing), where the hole comes to rest */
 .sky-probe {
   position: fixed;

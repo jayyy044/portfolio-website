@@ -71,6 +71,11 @@ const BURN_WHITE = 5, BURN_ORANGE = 1.8, BURN_LUM = 1.7
 // what moves fast on screen draws as a streak along its way: a glyph every STREAK cells back along where it was STREAK_E
 // of the way out before (so longer the faster it goes), at most STREAK_N of them
 const STREAK = 1.4, STREAK_E = 0.025, STREAK_N = 5
+// lite: on devices too slow for the way out (Skybackground.jsx turns it on, for the rest of the visit, once frames run long;
+// ?lite forces it), a lighter one: streaks of STREAK_LITE marks, no band's side marks (DRAIN_THICK), and one glow round the
+// sheet's glyphs, not two (asteroid.js GLOWS[1] skipped). All read each frame, so it takes effect without a rebuild
+export const LITE = { on: new URLSearchParams(location.search).has('lite') }
+const STREAK_LITE = 2
 const STREAK_TURN = 2 // and a glyph that has come further than this many letter cells over STREAK_E turns to the way it goes (- / | and back slash)
 // the streams pour in as bands: as they fall they widen to DRAIN_THICK cells either side, each cell out DRAIN_EDGE_LUM as
 // bright as the one inside it; brighter by DRAIN_GLOW; and in the throat, where they burn, in heavier glyphs (HEAVY: the
@@ -99,6 +104,11 @@ export const ROOM = OWN + PROJ.ROOM // and with the projects after it (showcase.
 const PITCH = 0.45 // how far it looks down onto the sheet, radians (0 = straight across it); at each role it tips as far as puts the hole at HOLE_READ_Y, within PITCH_MIN..PITCH_MAX
 const PITCH_MIN = 0.3, PITCH_MAX = 0.75
 const PITCH_LOW = 0.1 // and as little as this, to put the hole just where it goes (as where it goes lower to give a role's text room: HOLE_DIP)
+// but its eye never comes nearer the sheet than this, shadow radii (the sheet as dented by the rocks landed by then), or it
+// sees the sheet and the rocks from under it: at each role it tips no flatter than keeps it so, and between them (gliding
+// under the rise between two dents) it is lifted (poseAt). Small, so the screens whose eye never went under keep as they
+// were (some come within 0.06 of the sheet)
+const EYE_CLEAR = 0.05
 // screens narrower than TALL_FROM (width against height) ease from the wide layout toward the tall one (phones, upright
 // tablets), all the way by TALL_AT: every *_TALL value below blends in, and the camera swings round with it, the timeline
 // running off to the right of the hole (wide), then toward us, then off to its left (tall). No size snaps from one to the other
@@ -283,7 +293,10 @@ export function create(W, H, dpr, B, art, S, reduced) {
   // nearest of a grid of turns and tips (fresh: tipped PITCH_MIN..PITCH_MAX), then exactly there (Newton steps from where it
   // was, tipped no less than PITCH_LOW), so it moves smoothly with the screen
   const aim = (m, i, hy, fresh) => {
-    const at = (yaw, pitch) => proj(camOf(X, m.x, X.rest[i], m.z, yaw, pitch, rx * W, ry * H, d), 0, HOLE_Y, 0, o)
+    const cam = (yaw, pitch) => camOf(X, m.x, X.rest[i], m.z, yaw, pitch, rx * W, ry * H, d), at = (yaw, pitch) => proj(cam(yaw, pitch), 0, HOLE_Y, 0, o)
+    // (and no less than keeps its eye EYE_CLEAR above the sheet, turned by yaw: so poseAt never lifts it here, which would
+    // take the hole and the text lower than laid out below)
+    const low = (yaw) => { let a = PITCH_LOW, b = PITCH_MAX; if (sunk(X, cam(yaw, a), X.at[i]) <= 0) return a; for (let n = 0; n < 24; n++) { const c = (a + b) / 2; if (sunk(X, cam(yaw, c), X.at[i]) > 0) a = c; else b = c } return b }
     m.hy = hy
     if (fresh) {
       let err = Infinity
@@ -292,7 +305,7 @@ export function create(W, H, dpr, B, art, S, reduced) {
         if (e < err) Object.assign(m, { yaw, pitch, err: (err = e) })
       }
     }
-    const lo = PITCH_LOW, q = 1e-4, step = (v) => Math.max(-0.05, Math.min(0.05, v)), was = { yaw: m.yaw, pitch: m.pitch, e: at(m.yaw, m.pitch).z > 0 ? Math.hypot(o.x - hx, o.y - hy) : Infinity }
+    const q = 1e-4, step = (v) => Math.max(-0.05, Math.min(0.05, v)), was = { yaw: m.yaw, pitch: m.pitch, e: at(m.yaw, m.pitch).z > 0 ? Math.hypot(o.x - hx, o.y - hy) : Infinity }
     for (let n = 0; n < 8; n++) {
       at(m.yaw, m.pitch)
       const ex = o.x - hx, ey = o.y - hy
@@ -304,13 +317,14 @@ export function create(W, H, dpr, B, art, S, reduced) {
       if (!det) break
       const dp = step((yy * ex - xy * ey) / det)
       let dy = step((xp * ey - yp * ex) / det)
-      const p = Math.max(lo, Math.min(PITCH_MAX, m.pitch + dp))
+      const p = Math.max(low(m.yaw + dy), Math.min(PITCH_MAX, m.pitch + dp))
       if (p !== m.pitch + dp) { dy = xy || yy ? step(-(ex * xy + ey * yy) / (xy * xy + yy * yy)) : 0 } // (held at its limit: the turn alone brings it as near as it can)
       m.yaw += dy
       m.pitch = p
     }
     m.err = at(m.yaw, m.pitch).z > 0 ? Math.hypot(o.x - hx, o.y - hy) : Infinity
     if (m.err > was.e) Object.assign(m, { yaw: was.yaw, pitch: was.pitch, err: was.e }) // (never worse than it started)
+    m.pitch = Math.max(m.pitch, low(m.yaw))
   }
   X.mass.forEach((m, i) => aim(m, i, hy0, true))
   // wide screens too small for the text: each role's mass further left (READ_X_CRAMP), but its text's left edge still a
@@ -384,7 +398,10 @@ export function create(W, H, dpr, B, art, S, reduced) {
   // narrows), has the hole lower on the screen instead, as far as gives its text room above it, up to HOLE_DIP screen heights
   // (easing in over DIP_FIRST)
   X.mass.forEach((m, i) => {
-    if (cramp * dip > 0) aim(m, i, hy0 + cramp * dip * HOLE_DIP * H) // (screens too small for the text: that far whatever its text, so the hole doesn't jump as the text rewraps)
+    // (screens too small for the text: that far whatever its text, so the hole doesn't jump as the text rewraps; not on tall
+    // screens, where the hole already sits low (HOLE_READ_Y_TALL): lower lays the camera so flat it sees the sheet from under it)
+    const cd = cramp * dip * (1 - tw)
+    if (cd > 0) aim(m, i, hy0 + cd * HOLE_DIP * H)
     for (let n = 0; n < 3; n++) {
       const b = X.blocks[i], need = dip * (TOP_MIN * H - (light(i, b)[1] - b.y1))
       if (need < 0.5) break
@@ -431,7 +448,7 @@ function camOf(X, tx, ty, tz, yaw, pitch, px, py, d) {
 }
 // the camera at u (screens of scroll after ROOM_END): held at each pose, glided between them; on the way out, on its way
 function poseAt(X, u) {
-  if (u > X.ex0 && u < X.ex0 + EXIT_ROOM) return wayAt(X, (u - X.ex0) / EXIT_ROOM)
+  if (u > X.ex0 && u < X.ex0 + EXIT_ROOM) return above(X, wayAt(X, (u - X.ex0) / EXIT_ROOM), u)
   const K = X.keys
   let i = 1
   while (i < K.length - 1 && u > K[i].u) i++
@@ -444,8 +461,12 @@ function poseAt(X, u) {
     C.px += lerp(A.x, B.x, e) - o.x
     C.py += lerp(A.y, B.y, e) - o.y
   }
-  return C
+  return above(X, C, u)
 }
+// how far the camera's eye is under EYE_CLEAR above the sheet at u (negative: clear of it), each rock's dent (as X.rest has
+// it) easing in over LAND_LEAD from its landing, so the lift eases off as it forms, never stepping; and the camera lifted that far
+const sunk = (X, C, u) => X.mass.reduce((y, m) => y - (smoother((u - m.land) / LAND_LEAD) * DIMPLE * DIMPLE_CORE) / Math.hypot(C.cx - m.x, C.cz - m.z, DIMPLE_CORE), well(C.cx * C.cx + C.cz * C.cz)) + EYE_CLEAR - C.cy
+const above = (X, C, u) => { C.cy += Math.max(0, sunk(X, C, u)); return C }
 // The way out, worked out once: the camera put as the hole sees it (its turn and tip, how far the hole is, where it is on
 // screen, the screen's centre of view, how far the fog reaches) at the last role (a), at each stop of its way (WAY) and at
 // the end (b); and the slope it passes through each with (wayAt: a smooth curve through them, starting and ending at
@@ -744,7 +765,7 @@ function drawSheet(X, F, C) {
 function streak(X, F, C, x, z, sx, sy, l, h0) {
   const gap = STREAK * X.A.CW
   let px = sx, py = sy, run = 0, n = 0
-  for (let j = 1; j <= 24 && n < STREAK_N; j++) {
+  for (let j = 1; j <= 24 && n < (LITE.on ? STREAK_LITE : STREAK_N); j++) {
     warp(W2, lerp(F.dr, F.dr1, j / 24), x, z, F.reach)
     const r = W2.r, q = W2.q
     proj(C, W2.x, lerp(well(r * r), HOLE_Y, q * (1 - smooth(r / (THROAT * F.unit)))), W2.z, W2)
@@ -981,7 +1002,7 @@ function band(X, F, ch, x, y, l, z, dx, dy) {
   l *= lerp(1, DRAIN_GLOW, F.mix)
   mark(X, F, F.hw > 0.3 ? HEAVY[Math.min(HEAVY.length - 1, Math.floor(c01(0.7 * l * F.hw) * HEAVY.length))] : ch, x, y, l, z)
   const w = DRAIN_THICK * smooth((F.q - 0.15) / 0.4) * smooth((l - 0.12) / 0.2) * F.mix // (the bright ones only: the faint stay fine)
-  if (w < 0.05) return
+  if (w < 0.05 || LITE.on) return
   const len = Math.hypot(dx, dy) || 1, nx = (-dy / len) * X.A.CW, ny = (dx / len) * X.A.CH
   for (let k = 1; k < w + 1; k++) {
     const lk = l * DRAIN_EDGE_LUM ** k * c01(w - k + 1)
@@ -1233,6 +1254,7 @@ function prep(X, h, s) {
   }
   if (F.fade > 0 && F.dr < 1) drawSheet(X, F, C)
   drawMasses(X, F, C, u)
+  if (LITE.on) for (const g of [X.T.glows, X.T.glowsB]) if (g) g.length = 1 // (lite: the tight glow alone)
   F.back = render(X.T, 1)
   F.front = render(X.T, 0) // what of the sheet is nearer than a rock: drawn over the rocks
   return F
